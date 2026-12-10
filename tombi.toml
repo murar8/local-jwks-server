@@ -1,0 +1,4 @@
+# SchemaStore maps .air.toml to the R formatter "Air", not cosmtrek/air.
+[[overrides]]
+files.include = [".air.toml"]
+lint.enabled = false

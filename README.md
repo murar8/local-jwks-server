@@ -101,12 +101,12 @@ All configuration is managed via environment variables:
 
 ## Contributing
 
-The repository comes with a preconfigured development container for VSCode. To use it, simply open the repository in VSCode and click the "Reopen in Container" button.
+Optionally, `nix develop` (or `direnv allow`) provides all required tooling.
 
-### Installing the pre-commit hooks
+### Installing the git hooks
 
 ```bash
-pre-commit install
+prek install
 ```
 
 ### Starting a development server

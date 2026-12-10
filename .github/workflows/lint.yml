@@ -11,15 +11,10 @@ jobs:
             - name: Checkout
               uses: actions/checkout@v6
 
-            - name: Set up Python
-              uses: actions/setup-python@v6
-              with:
-                  python-version: "3.x"
-
             - name: Set up Go
               uses: actions/setup-go@v6
               with:
-                  go-version: "^1.24.3"
+                  go-version-file: go.mod
 
-            - name: Pre Commit
-              uses: cloudposse/github-action-pre-commit@v4.0.0
+            - name: Prek
+              uses: j178/prek-action@v3.1.2
