@@ -30,11 +30,11 @@ FROM base AS build
 COPY cmd/ ./cmd
 COPY internal/ ./internal
 
-RUN CGO_ENABLED=0 GOOS=linux go build -o ./tmp/local-jwks-server cmd/server/server.go
-RUN CGO_ENABLED=0 GOOS=linux go build -o ./tmp/health cmd/health/health.go
+RUN CGO_ENABLED=0 go build -o ./tmp/local-jwks-server cmd/server/server.go
+RUN CGO_ENABLED=0 go build -o ./tmp/health cmd/health/health.go
 
 
-FROM gcr.io/distroless/base-debian12:nonroot AS app
+FROM gcr.io/distroless/static-debian12:nonroot AS app
 
 COPY --from=build /app/tmp/local-jwks-server /usr/bin/local-jwks-server
 COPY --from=build /app/tmp/health /usr/bin/health
