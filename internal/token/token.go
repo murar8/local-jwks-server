@@ -24,18 +24,19 @@ func FromRawKey(raw crypto.Signer, cfg *config.JWK) (*Service, error) {
 		return nil, fmt.Errorf("failed to parse key: %w", err)
 	}
 
-	fields := map[string]any{jwk.AlgorithmKey: cfg.Alg}
-	// RFC 7517 4.3: "use" and "key_ops" SHOULD NOT be combined.
-	if len(cfg.KeyOps) > 0 {
-		fields[jwk.KeyOpsKey] = cfg.KeyOps
-	} else {
-		fields[jwk.KeyUsageKey] = jwk.ForSignature
+	if err = key.Set(jwk.AlgorithmKey, cfg.Alg); err != nil {
+		return nil, fmt.Errorf("failed to set key algorithm: %w", err)
 	}
 
-	for k, v := range fields {
-		if err = key.Set(k, v); err != nil {
-			return nil, fmt.Errorf("failed to set key field: %w", err)
-		}
+	// RFC 7517 4.3: "use" and "key_ops" SHOULD NOT be combined.
+	if len(cfg.KeyOps) > 0 {
+		err = key.Set(jwk.KeyOpsKey, cfg.KeyOps)
+	} else {
+		err = key.Set(jwk.KeyUsageKey, jwk.ForSignature)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to set key usage: %w", err)
 	}
 
 	if err = jwk.AssignKeyID(key); err != nil {
