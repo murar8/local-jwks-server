@@ -5,9 +5,10 @@ import (
 	"crypto/elliptic"
 	"crypto/rsa"
 	"fmt"
+	"strings"
 	"testing"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/murar8/local-jwks-server/internal/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,6 +34,13 @@ PQMBB6FEA0IABC9LFZZFczclEn+7A1+qAr2o1DFEh+ThyMeJ0tRoENn0LihQ31jE
 -----END EC PRIVATE KEY-----
 `
 
+const ec256PublicTestKey = `
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEL0sVlkVzNyUSf7sDX6oCvajUMUSH
+5OHIx4nS1GgQ2fQuKFDfWMTTkaPlSFac/7zj2tKZAvAxMc0J179ptO4wzA==
+-----END PUBLIC KEY-----
+`
+
 const ec384TestKey = `
 -----BEGIN EC PRIVATE KEY-----
 MIGkAgEBBDAUt6oI45rJwucrfMvvtFjR2Lvx5pgsXqtUg96WP8rRnayUxRCf0bFn
@@ -56,12 +64,12 @@ func TestParseKey(t *testing.T) {
 	t.Parallel()
 
 	rsas := []jwa.SignatureAlgorithm{
-		jwa.RS256,
-		jwa.RS384,
-		jwa.RS512,
-		jwa.PS256,
-		jwa.PS384,
-		jwa.PS512,
+		jwa.RS256(),
+		jwa.RS384(),
+		jwa.RS512(),
+		jwa.PS256(),
+		jwa.PS384(),
+		jwa.PS512(),
 	}
 
 	for _, alg := range rsas {
@@ -79,9 +87,9 @@ func TestParseKey(t *testing.T) {
 		curve elliptic.Curve
 		raw   string
 	}{
-		{jwa.ES256, elliptic.P256(), ec256TestKey},
-		{jwa.ES384, elliptic.P384(), ec384TestKey},
-		{jwa.ES512, elliptic.P521(), ec512TestKey},
+		{jwa.ES256(), elliptic.P256(), ec256TestKey},
+		{jwa.ES384(), elliptic.P384(), ec384TestKey},
+		{jwa.ES512(), elliptic.P521(), ec512TestKey},
 	}
 
 	for _, tt := range ecdsas {
@@ -102,7 +110,7 @@ func TestParseKey(t *testing.T) {
 	t.Run("returns an error for unsupported algorithms", func(t *testing.T) {
 		t.Parallel()
 
-		key, err := token.ParsePrivateKey([]byte(rsa512TestKey), jwa.HS256)
+		key, err := token.ParsePrivateKey([]byte(rsa512TestKey), jwa.HS256())
 		assert.Nil(t, key)
 		require.ErrorIs(t, err, token.ErrUnsupportedParseAlgorithm)
 		assert.EqualError(t, err, "unsupported algorithm for key parsing: HS256")
@@ -111,16 +119,33 @@ func TestParseKey(t *testing.T) {
 	t.Run("returns an error for invalid PEM", func(t *testing.T) {
 		t.Parallel()
 
-		key, err := token.ParsePrivateKey([]byte("invalid"), jwa.RS256)
+		key, err := token.ParsePrivateKey([]byte("invalid"), jwa.RS256())
 		assert.Nil(t, key)
 		require.ErrorIs(t, err, token.ErrInvalidPEM)
 		assert.EqualError(t, err, "invalid PEM")
 	})
 
+	t.Run("returns an error for mislabelled PEM", func(t *testing.T) {
+		t.Parallel()
+
+		raw := strings.ReplaceAll(rsa512TestKey, "RSA PRIVATE KEY", "PRIVATE KEY")
+		key, err := token.ParsePrivateKey([]byte(raw), jwa.RS256())
+		assert.Nil(t, key)
+		require.ErrorIs(t, err, token.ErrInvalidPEM)
+	})
+
+	t.Run("returns an error for public key PEM", func(t *testing.T) {
+		t.Parallel()
+
+		key, err := token.ParsePrivateKey([]byte(ec256PublicTestKey), jwa.ES256())
+		assert.Nil(t, key)
+		require.ErrorIs(t, err, token.ErrWrongKeyType)
+	})
+
 	t.Run("returns an error for invalid RSA key", func(t *testing.T) {
 		t.Parallel()
 
-		key, err := token.ParsePrivateKey([]byte(ec256TestKey), jwa.RS256)
+		key, err := token.ParsePrivateKey([]byte(ec256TestKey), jwa.RS256())
 		assert.Nil(t, key)
 		require.ErrorIs(t, err, token.ErrWrongKeyType)
 		assert.EqualError(t, err, "wrong key type: expected RSA private key")
@@ -129,7 +154,7 @@ func TestParseKey(t *testing.T) {
 	t.Run("returns an error for invalid ECDSA key", func(t *testing.T) {
 		t.Parallel()
 
-		key, err := token.ParsePrivateKey([]byte(rsa512TestKey), jwa.ES256)
+		key, err := token.ParsePrivateKey([]byte(rsa512TestKey), jwa.ES256())
 		assert.Nil(t, key)
 		require.ErrorIs(t, err, token.ErrWrongKeyType)
 		assert.EqualError(t, err, "wrong key type: expected ECDSA private key")
@@ -138,7 +163,7 @@ func TestParseKey(t *testing.T) {
 	t.Run("returns an error for invalid ECDSA curve", func(t *testing.T) {
 		t.Parallel()
 
-		key, err := token.ParsePrivateKey([]byte(ec256TestKey), jwa.ES384)
+		key, err := token.ParsePrivateKey([]byte(ec256TestKey), jwa.ES384())
 		assert.Nil(t, key)
 		require.ErrorIs(t, err, token.ErrWrongKeyType)
 		assert.EqualError(t, err, "wrong key type: expected ES384 curve")

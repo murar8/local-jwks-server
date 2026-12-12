@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwa"
 )
 
 // ErrUnsupportedGenAlgorithm is returned when the algorithm is not supported
@@ -16,27 +16,14 @@ var ErrUnsupportedGenAlgorithm = errors.New("unsupported algorithm for key gener
 
 // GeneratePrivateKey generates an RSA or ECDSA key based on the provided algorithm.
 func GeneratePrivateKey(alg jwa.SignatureAlgorithm, keySize int) (interface{}, error) {
-	var key interface{}
-	var err error
-
-	switch alg {
-	case
-		jwa.RS256,
-		jwa.RS384,
-		jwa.RS512,
-		jwa.PS256,
-		jwa.PS384,
-		jwa.PS512:
-		key, err = rsa.GenerateKey(rand.Reader, keySize)
-	case
-		jwa.ES256,
-		jwa.ES384,
-		jwa.ES512:
-		curve, _ := AlgorithmToECDSACurve(alg)
-		key, err = ecdsa.GenerateKey(curve, rand.Reader)
-	default:
-		err = fmt.Errorf("%w: %s", ErrUnsupportedGenAlgorithm, alg)
+	if isRSA(alg) {
+		return rsa.GenerateKey(rand.Reader, keySize)
 	}
 
-	return key, err
+	curve, err := AlgorithmToECDSACurve(alg)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedGenAlgorithm, alg)
+	}
+
+	return ecdsa.GenerateKey(curve, rand.Reader)
 }

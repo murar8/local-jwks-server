@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -12,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -50,11 +49,13 @@ func TestHandlers(t *testing.T) {
 	})
 
 	t.Run("the server exposes a valid JWKS endpoint", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
+		client := http.Client{Timeout: 5 * time.Second}
+		res, err := client.Get(jwksPath)
+		require.NoError(t, err)
+		defer res.Body.Close()
+		require.Equal(t, http.StatusOK, res.StatusCode)
 
-		var err error
-		keySet, err = jwk.Fetch(ctx, jwksPath)
+		keySet, err = jwk.ParseReader(res.Body)
 
 		require.NoError(t, err)
 		assert.NotNil(t, keySet)

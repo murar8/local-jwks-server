@@ -3,39 +3,37 @@ package token
 import (
 	"fmt"
 
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/murar8/local-jwks-server/internal/config"
 )
 
 type Service interface {
-	GetKey() jwk.Key
-	GetKeySet() (jwk.Set, error)
+	GetKeySet() jwk.Set
 	SignToken(payload map[string]interface{}) ([]byte, error)
 }
 
 type service struct {
 	key             jwk.Key
+	set             jwk.Set
+	alg             jwa.SignatureAlgorithm
 	flattenAudience bool
 }
 
 func FromRawKey(raw interface{}, cfg *config.JWK) (Service, error) {
-	key, err := jwk.FromRaw(raw)
+	key, err := jwk.Import[jwk.Key](raw)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse key: %w", err)
 	}
 
-	fields := []struct {
-		key string
-		val interface{}
-	}{
-		{jwk.KeyUsageKey, "sig"},
-		{jwk.AlgorithmKey, cfg.Alg},
-		{jwk.KeyOpsKey, cfg.KeyOps},
+	fields := map[string]interface{}{jwk.KeyUsageKey: "sig", jwk.AlgorithmKey: cfg.Alg}
+	if len(cfg.KeyOps) > 0 {
+		fields[jwk.KeyOpsKey] = cfg.KeyOps
 	}
 
-	for _, f := range fields {
-		if err = key.Set(f.key, f.val); err != nil {
+	for k, v := range fields {
+		if err = key.Set(k, v); err != nil {
 			return nil, fmt.Errorf("failed to set key field: %w", err)
 		}
 	}
@@ -44,26 +42,21 @@ func FromRawKey(raw interface{}, cfg *config.JWK) (Service, error) {
 		return nil, fmt.Errorf("failed to assign key ID: %w", err)
 	}
 
-	return &service{
-		key:             key,
-		flattenAudience: cfg.FlattenAudience,
-	}, nil
-}
-
-func (s *service) GetKey() jwk.Key {
-	return s.key
-}
-
-func (s *service) GetKeySet() (jwk.Set, error) {
-	pk, err := s.key.PublicKey()
+	pk, err := key.PublicKey()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get public key: %w", err)
 	}
 
 	set := jwk.NewSet()
-	_ = set.AddKey(pk)
+	if err = set.AddKey(pk); err != nil {
+		return nil, fmt.Errorf("failed to add key to set: %w", err)
+	}
 
-	return set, nil
+	return &service{key: key, set: set, alg: cfg.Alg, flattenAudience: cfg.FlattenAudience}, nil
+}
+
+func (s *service) GetKeySet() jwk.Set {
+	return s.set
 }
 
 func (s *service) SignToken(payload map[string]interface{}) ([]byte, error) {
@@ -80,7 +73,7 @@ func (s *service) SignToken(payload map[string]interface{}) ([]byte, error) {
 		t.Options().Enable(jwt.FlattenAudience)
 	}
 
-	jwt, err := jwt.Sign(t, jwt.WithKey(s.key.Algorithm(), s.key))
+	jwt, err := jwt.Sign(t, jwt.WithKey(s.alg, s.key))
 	if err != nil {
 		return nil, fmt.Errorf("failed to sign token: %w", err)
 	}

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +20,7 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, net.IPv4(0, 0, 0, 0), cfg.Server.Addr)
 		assert.Equal(t, 8080, cfg.Server.Port)
 		assert.Equal(t, 30*time.Second, cfg.Server.HTTPReqTimeout)
-		assert.Equal(t, jwa.RS256, cfg.JWK.Alg)
+		assert.Equal(t, jwa.RS256(), cfg.JWK.Alg)
 		assert.Equal(t, "/etc/local-jwks-server/key.pem", cfg.JWK.KeyFile)
 		assert.Empty(t, cfg.JWK.KeyOps)
 		assert.Equal(t, 2048, cfg.JWK.RsaKeySize)
@@ -42,7 +42,7 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, net.IPv4(127, 0, 0, 1), cfg.Server.Addr)
 		assert.Equal(t, 3547, cfg.Server.Port)
 		assert.Equal(t, 60*time.Second, cfg.Server.HTTPReqTimeout)
-		assert.Equal(t, jwa.RS512, cfg.JWK.Alg)
+		assert.Equal(t, jwa.RS512(), cfg.JWK.Alg)
 		assert.Equal(t, "/tmp/jwks-private-key", cfg.JWK.KeyFile)
 		assert.Equal(t, 4096, cfg.JWK.RsaKeySize)
 		assert.Equal(t, jwk.KeyOperationList{"sign", "verify"}, cfg.JWK.KeyOps)
@@ -54,5 +54,12 @@ func TestNew(t *testing.T) {
 		cfg, err := config.New()
 		assert.Nil(t, cfg)
 		assert.Error(t, err)
+	})
+
+	t.Run("returns an error if the algorithm is unknown", func(t *testing.T) {
+		t.Setenv("JWK_ALG", "invalid")
+		cfg, err := config.New()
+		assert.Nil(t, cfg)
+		assert.ErrorContains(t, err, `unknown signature algorithm "invalid"`)
 	})
 }
