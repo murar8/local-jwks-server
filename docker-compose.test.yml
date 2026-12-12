@@ -5,8 +5,8 @@ services:
             context: .
             target: app
             x-bake:
-                cache-from: type=gha,scope=$GITHUB_REF_NAME-app
-                cache-to: type=gha,scope=$GITHUB_REF_NAME-app,mode=max
+                cache-from: type=gha,scope=app
+                cache-to: type=gha,scope=app,mode=max
         volumes:
             - ./jwks-private-key.pem:/etc/local-jwks-server/key.pem
 
@@ -16,8 +16,8 @@ services:
             context: .
             target: test-e2e
             x-bake:
-                cache-from: type=gha,scope=$GITHUB_REF_NAME-test-e2e
-                cache-to: type=gha,scope=$GITHUB_REF_NAME-test-e2e,mode=max
+                cache-from: type=gha,scope=test-e2e
+                cache-to: type=gha,scope=test-e2e,mode=max
         environment:
             API_URL: http://app:8080
         depends_on:
@@ -32,5 +32,5 @@ services:
             context: .
             target: test-unit
             x-bake:
-                cache-from: type=gha,scope=$GITHUB_REF_NAME-test-unit
-                cache-to: type=gha,scope=$GITHUB_REF_NAME-test-unit,mode=max
+                cache-from: type=gha,scope=test-unit
+                cache-to: type=gha,scope=test-unit,mode=max
