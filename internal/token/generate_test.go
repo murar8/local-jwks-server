@@ -61,7 +61,7 @@ func TestGenerateRawKey(t *testing.T) {
 
 		key, err := token.GeneratePrivateKey(jwa.HS256(), 2048)
 		assert.Nil(t, key)
-		require.ErrorIs(t, err, token.ErrUnsupportedGenAlgorithm)
-		assert.EqualError(t, err, "unsupported algorithm for key generation: HS256")
+		require.ErrorIs(t, err, token.ErrUnsupportedAlgorithm)
+		assert.EqualError(t, err, "unsupported algorithm: HS256")
 	})
 }

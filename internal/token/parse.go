@@ -20,10 +20,6 @@ var (
 	// ErrWrongKeyType is returned when the key type does not match the
 	// configured algorithm.
 	ErrWrongKeyType = errors.New("wrong key type")
-
-	// ErrUnsupportedParseAlgorithm is returned when the algorithm is not
-	// supported for key parsing.
-	ErrUnsupportedParseAlgorithm = errors.New("unsupported algorithm for key parsing")
 )
 
 // ParsePrivateKey parses the first "*PRIVATE KEY" PEM block, skipping others like tls.X509KeyPair.
@@ -57,7 +53,7 @@ func validateKey(key any, alg jwa.SignatureAlgorithm) (crypto.Signer, error) {
 
 	curve, ok := ecdsaCurve(alg)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrUnsupportedParseAlgorithm, alg)
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedAlgorithm, alg)
 	}
 
 	ecdsaKey, ok := key.(*ecdsa.PrivateKey)

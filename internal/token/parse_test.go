@@ -99,7 +99,7 @@ func TestParseKey(t *testing.T) {
 	}
 
 	for _, tt := range ecdsas {
-		t.Run(fmt.Sprintf("generates a %s key", tt.alg), func(t *testing.T) {
+		t.Run(fmt.Sprintf("parses a %s key", tt.alg), func(t *testing.T) {
 			t.Parallel()
 
 			key, err := token.ParsePrivateKey([]byte(tt.raw), tt.alg)
@@ -115,8 +115,8 @@ func TestParseKey(t *testing.T) {
 
 		key, err := token.ParsePrivateKey([]byte(rsa512TestKey), jwa.HS256())
 		assert.Nil(t, key)
-		require.ErrorIs(t, err, token.ErrUnsupportedParseAlgorithm)
-		assert.EqualError(t, err, "unsupported algorithm for key parsing: HS256")
+		require.ErrorIs(t, err, token.ErrUnsupportedAlgorithm)
+		assert.EqualError(t, err, "unsupported algorithm: HS256")
 	})
 
 	t.Run("returns an error for invalid PEM", func(t *testing.T) {
