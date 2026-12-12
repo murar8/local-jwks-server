@@ -41,6 +41,12 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEL0sVlkVzNyUSf7sDX6oCvajUMUSH
 -----END PUBLIC KEY-----
 `
 
+const ec256ParamsTestBlock = `
+-----BEGIN EC PARAMETERS-----
+BggqhkjOPQMBBw==
+-----END EC PARAMETERS-----
+`
+
 const ec384TestKey = `
 -----BEGIN EC PRIVATE KEY-----
 MIGkAgEBBDAUt6oI45rJwucrfMvvtFjR2Lvx5pgsXqtUg96WP8rRnayUxRCf0bFn
@@ -119,7 +125,6 @@ func TestParseKey(t *testing.T) {
 		key, err := token.ParsePrivateKey([]byte("invalid"), jwa.RS256())
 		assert.Nil(t, key)
 		require.ErrorIs(t, err, token.ErrInvalidPEM)
-		assert.EqualError(t, err, "invalid PEM")
 	})
 
 	t.Run("returns an error for mislabelled PEM", func(t *testing.T) {
@@ -131,12 +136,22 @@ func TestParseKey(t *testing.T) {
 		require.ErrorIs(t, err, token.ErrInvalidPEM)
 	})
 
+	t.Run("skips non private key blocks", func(t *testing.T) {
+		t.Parallel()
+
+		// As output by `openssl ecparam -genkey`.
+		raw := ec256ParamsTestBlock + ec256PublicTestKey + ec256TestKey
+		key, err := token.ParsePrivateKey([]byte(raw), jwa.ES256())
+		require.NoError(t, err)
+		assert.IsType(t, &ecdsa.PrivateKey{}, key)
+	})
+
 	t.Run("returns an error for public key PEM", func(t *testing.T) {
 		t.Parallel()
 
 		key, err := token.ParsePrivateKey([]byte(ec256PublicTestKey), jwa.ES256())
 		assert.Nil(t, key)
-		require.ErrorIs(t, err, token.ErrWrongKeyType)
+		require.ErrorIs(t, err, token.ErrInvalidPEM)
 	})
 
 	t.Run("returns an error for invalid RSA key", func(t *testing.T) {

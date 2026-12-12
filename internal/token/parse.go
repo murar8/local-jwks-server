@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwk/jwkbb"
@@ -25,20 +26,23 @@ var (
 	ErrUnsupportedParseAlgorithm = errors.New("unsupported algorithm for key parsing")
 )
 
-// ParsePrivateKey parses a private key from PEM format. The block type must
-// match the encoding: "RSA PRIVATE KEY", "EC PRIVATE KEY" or "PRIVATE KEY".
+// ParsePrivateKey parses the first "*PRIVATE KEY" PEM block, skipping others like tls.X509KeyPair.
+// The block type must match the encoding: "RSA PRIVATE KEY", "EC PRIVATE KEY" or "PRIVATE KEY".
 func ParsePrivateKey(data []byte, alg jwa.SignatureAlgorithm) (crypto.Signer, error) {
-	block, _ := pem.Decode(data)
-	if block == nil {
-		return nil, ErrInvalidPEM
+	for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
+		if !strings.HasSuffix(block.Type, "PRIVATE KEY") {
+			continue
+		}
+
+		key, err := jwkbb.DecodeX509(block)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidPEM, err)
+		}
+
+		return validateKey(key, alg)
 	}
 
-	key, err := jwkbb.DecodeX509(block)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidPEM, err)
-	}
-
-	return validateKey(key, alg)
+	return nil, fmt.Errorf("%w: no private key block", ErrInvalidPEM)
 }
 
 func validateKey(key any, alg jwa.SignatureAlgorithm) (crypto.Signer, error) {
