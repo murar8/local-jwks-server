@@ -1,6 +1,7 @@
 package token
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/rsa"
@@ -15,15 +16,25 @@ import (
 var ErrUnsupportedGenAlgorithm = errors.New("unsupported algorithm for key generation")
 
 // GeneratePrivateKey generates an RSA or ECDSA key based on the provided algorithm.
-func GeneratePrivateKey(alg jwa.SignatureAlgorithm, keySize int) (interface{}, error) {
+func GeneratePrivateKey(alg jwa.SignatureAlgorithm, keySize int) (crypto.Signer, error) {
 	if isRSA(alg) {
-		return rsa.GenerateKey(rand.Reader, keySize)
+		key, err := rsa.GenerateKey(rand.Reader, keySize)
+		if err != nil {
+			return nil, err
+		}
+
+		return key, nil
 	}
 
-	curve, err := AlgorithmToECDSACurve(alg)
-	if err != nil {
+	curve, ok := ecdsaCurve(alg)
+	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedGenAlgorithm, alg)
 	}
 
-	return ecdsa.GenerateKey(curve, rand.Reader)
+	key, err := ecdsa.GenerateKey(curve, rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+
+	return key, nil
 }

@@ -21,7 +21,7 @@ type JWK struct {
 
 type Server struct {
 	Addr           net.IP        `env:"ADDR,notEmpty"    envDefault:"0.0.0.0"`
-	Port           int           `env:"PORT,notEmpty"    envDefault:"8080"`
+	Port           uint16        `env:"PORT,notEmpty"    envDefault:"8080"`
 	HTTPReqTimeout time.Duration `env:"HTTP_REQ_TIMEOUT" envDefault:"30s"`
 }
 
@@ -30,7 +30,7 @@ type Config struct {
 	JWK    JWK    `envPrefix:"JWK_"`
 }
 
-func parseSignatureAlgorithm(v string) (interface{}, error) {
+func parseSignatureAlgorithm(v string) (any, error) {
 	alg, ok := jwa.LookupSignatureAlgorithm(v)
 	if !ok {
 		return nil, fmt.Errorf("unknown signature algorithm %q", v)

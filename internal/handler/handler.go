@@ -5,38 +5,32 @@ import (
 	"net/http"
 
 	"github.com/go-chi/render"
+	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/murar8/local-jwks-server/internal/token"
 )
 
-type Handler interface {
-	HandleJWKS(w http.ResponseWriter, r *http.Request)
-	HandleSign(w http.ResponseWriter, r *http.Request)
+type Handler struct {
+	tokenService *token.Service
 }
 
-type handler struct {
-	tokenService token.Service
+func New(tokenService *token.Service) *Handler {
+	return &Handler{tokenService}
 }
 
-func New(tokenService token.Service) Handler {
-	return &handler{tokenService}
+func (h *Handler) HandleJWKS(w http.ResponseWriter, r *http.Request) {
+	render.JSON(w, r, h.tokenService.KeySet())
 }
 
-func (h *handler) HandleJWKS(w http.ResponseWriter, r *http.Request) {
-	render.JSON(w, r, h.tokenService.GetKeySet())
-}
-
-func (h *handler) HandleSign(w http.ResponseWriter, r *http.Request) {
-	var payload map[string]interface{}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		res := &ErrorResponse{Error: err.Error(), StatusCode: http.StatusUnprocessableEntity}
-		render.Render(w, r, res)
+func (h *Handler) HandleSign(w http.ResponseWriter, r *http.Request) {
+	t := jwt.New()
+	if err := json.NewDecoder(r.Body).Decode(t); err != nil {
+		RenderError(w, r, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 
-	signed, err := h.tokenService.SignToken(payload)
+	signed, err := h.tokenService.SignToken(t)
 	if err != nil {
-		res := &ErrorResponse{Error: err.Error(), StatusCode: http.StatusBadRequest}
-		render.Render(w, r, res)
+		RenderError(w, r, http.StatusInternalServerError, err.Error())
 		return
 	}
 

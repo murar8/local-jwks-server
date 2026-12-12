@@ -1,6 +1,7 @@
 package token
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/rsa"
 	"encoding/pem"
@@ -26,7 +27,7 @@ var (
 
 // ParsePrivateKey parses a private key from PEM format. The block type must
 // match the encoding: "RSA PRIVATE KEY", "EC PRIVATE KEY" or "PRIVATE KEY".
-func ParsePrivateKey(data []byte, alg jwa.SignatureAlgorithm) (interface{}, error) {
+func ParsePrivateKey(data []byte, alg jwa.SignatureAlgorithm) (crypto.Signer, error) {
 	block, _ := pem.Decode(data)
 	if block == nil {
 		return nil, ErrInvalidPEM
@@ -37,35 +38,32 @@ func ParsePrivateKey(data []byte, alg jwa.SignatureAlgorithm) (interface{}, erro
 		return nil, fmt.Errorf("%w: %w", ErrInvalidPEM, err)
 	}
 
-	if err = validateKey(key, alg); err != nil {
-		return nil, err
-	}
-
-	return key, nil
+	return validateKey(key, alg)
 }
 
-func validateKey(key interface{}, alg jwa.SignatureAlgorithm) error {
+func validateKey(key any, alg jwa.SignatureAlgorithm) (crypto.Signer, error) {
 	if isRSA(alg) {
-		if _, ok := key.(*rsa.PrivateKey); !ok {
-			return fmt.Errorf("%w: expected RSA private key", ErrWrongKeyType)
+		rsaKey, ok := key.(*rsa.PrivateKey)
+		if !ok {
+			return nil, fmt.Errorf("%w: expected RSA private key", ErrWrongKeyType)
 		}
 
-		return nil
+		return rsaKey, nil
 	}
 
-	curve, err := AlgorithmToECDSACurve(alg)
-	if err != nil {
-		return fmt.Errorf("%w: %s", ErrUnsupportedParseAlgorithm, alg)
+	curve, ok := ecdsaCurve(alg)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedParseAlgorithm, alg)
 	}
 
 	ecdsaKey, ok := key.(*ecdsa.PrivateKey)
 	if !ok {
-		return fmt.Errorf("%w: expected ECDSA private key", ErrWrongKeyType)
+		return nil, fmt.Errorf("%w: expected ECDSA private key", ErrWrongKeyType)
 	}
 
 	if ecdsaKey.Curve != curve {
-		return fmt.Errorf("%w: expected %s curve", ErrWrongKeyType, alg)
+		return nil, fmt.Errorf("%w: expected %s curve", ErrWrongKeyType, alg)
 	}
 
-	return nil
+	return ecdsaKey, nil
 }

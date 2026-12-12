@@ -45,16 +45,14 @@ func TestGenerateRawKey(t *testing.T) {
 	}
 
 	for _, tt := range ecdsas {
-		curve := tt.curve
-		alg := tt.alg
-
-		t.Run(fmt.Sprintf("generates a %s key", alg), func(t *testing.T) {
+		t.Run(fmt.Sprintf("generates a %s key", tt.alg), func(t *testing.T) {
 			t.Parallel()
 
-			key, err := token.GeneratePrivateKey(alg, 2048)
+			key, err := token.GeneratePrivateKey(tt.alg, 2048)
 			require.NoError(t, err)
-			assert.IsType(t, &ecdsa.PrivateKey{}, key)
-			assert.Equal(t, curve, key.(*ecdsa.PrivateKey).Curve)
+			ecdsaKey, ok := key.(*ecdsa.PrivateKey)
+			require.True(t, ok)
+			assert.Equal(t, tt.curve, ecdsaKey.Curve)
 		})
 	}
 

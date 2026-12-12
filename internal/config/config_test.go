@@ -18,7 +18,7 @@ func TestNew(t *testing.T) {
 		cfg, err := config.New()
 		require.NoError(t, err)
 		assert.Equal(t, net.IPv4(0, 0, 0, 0), cfg.Server.Addr)
-		assert.Equal(t, 8080, cfg.Server.Port)
+		assert.Equal(t, uint16(8080), cfg.Server.Port)
 		assert.Equal(t, 30*time.Second, cfg.Server.HTTPReqTimeout)
 		assert.Equal(t, jwa.RS256(), cfg.JWK.Alg)
 		assert.Equal(t, "/etc/local-jwks-server/key.pem", cfg.JWK.KeyFile)
@@ -40,7 +40,7 @@ func TestNew(t *testing.T) {
 		cfg, err := config.New()
 		require.NoError(t, err)
 		assert.Equal(t, net.IPv4(127, 0, 0, 1), cfg.Server.Addr)
-		assert.Equal(t, 3547, cfg.Server.Port)
+		assert.Equal(t, uint16(3547), cfg.Server.Port)
 		assert.Equal(t, 60*time.Second, cfg.Server.HTTPReqTimeout)
 		assert.Equal(t, jwa.RS512(), cfg.JWK.Alg)
 		assert.Equal(t, "/tmp/jwks-private-key", cfg.JWK.KeyFile)
@@ -54,6 +54,13 @@ func TestNew(t *testing.T) {
 		cfg, err := config.New()
 		assert.Nil(t, cfg)
 		assert.Error(t, err)
+	})
+
+	t.Run("returns an error if the port is out of range", func(t *testing.T) {
+		t.Setenv("SERVER_PORT", "70000")
+		cfg, err := config.New()
+		assert.Nil(t, cfg)
+		assert.ErrorContains(t, err, "out of range")
 	})
 
 	t.Run("returns an error if the algorithm is unknown", func(t *testing.T) {
