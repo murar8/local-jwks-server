@@ -70,16 +70,7 @@ x71P7pSBa5SO1Xl359sV9fOU4mxW9W7sADvDknYU3xmJ+GUyyd/wyKCOj3SAiT4o
 func TestParseKey(t *testing.T) {
 	t.Parallel()
 
-	rsas := []jwa.SignatureAlgorithm{
-		jwa.RS256(),
-		jwa.RS384(),
-		jwa.RS512(),
-		jwa.PS256(),
-		jwa.PS384(),
-		jwa.PS512(),
-	}
-
-	for _, alg := range rsas {
+	for _, alg := range rsaAlgs() {
 		t.Run(fmt.Sprintf("parses a %s key", alg), func(t *testing.T) {
 			t.Parallel()
 

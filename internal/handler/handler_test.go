@@ -71,6 +71,8 @@ func TestHandleJWKS(t *testing.T) {
 func TestHandleSign(t *testing.T) {
 	t.Parallel()
 
+	const unsupportedMediaTypeBody = `{"error": "content type must be application/json", "statusCode": 415}`
+
 	ts := makeTokenService(t)
 
 	t.Run("generates a signed jwt with the provided payload", func(t *testing.T) {
@@ -94,52 +96,70 @@ func TestHandleSign(t *testing.T) {
 		assert.Equal(t, "value", custom)
 	})
 
-	t.Run("returns unprocessable entity status if a claim is invalid", func(t *testing.T) {
-		t.Parallel()
-
-		w := sign(t, ts, "application/json", `{"iat": "invalid"}`)
-
-		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
-	})
-
-	for name, body := range map[string]string{
-		"has trailing data": "{} garbage",
-		"is empty":          "",
-		"is truncated":      "{",
+	for _, tt := range []struct {
+		name, contentType, body string
+		wantStatus              int
+		wantBody                string
+	}{
+		{
+			name:        "returns unprocessable entity status if a claim is invalid",
+			contentType: "application/json",
+			body:        `{"iat": "invalid"}`,
+			wantStatus:  http.StatusUnprocessableEntity,
+		},
+		{
+			name:        "returns bad request status if the payload has trailing data",
+			contentType: "application/json",
+			body:        "{} garbage",
+			wantStatus:  http.StatusBadRequest,
+		},
+		{
+			name:        "returns bad request status if the payload is empty",
+			contentType: "application/json",
+			wantStatus:  http.StatusBadRequest,
+		},
+		{
+			name:        "returns bad request status if the payload is truncated",
+			contentType: "application/json",
+			body:        "{",
+			wantStatus:  http.StatusBadRequest,
+		},
+		{
+			name:        "accepts a content type with parameters",
+			contentType: "application/json; charset=utf-8",
+			body:        "{}",
+			wantStatus:  http.StatusOK,
+		},
+		{
+			name:        "accepts a content type in mixed case",
+			contentType: "Application/JSON",
+			body:        "{}",
+			wantStatus:  http.StatusOK,
+		},
+		{
+			name:       "returns unsupported media type status if the content type is missing",
+			body:       "{}",
+			wantStatus: http.StatusUnsupportedMediaType,
+			wantBody:   unsupportedMediaTypeBody,
+		},
+		{
+			name:        "returns unsupported media type status if the content type is not JSON",
+			contentType: "text/plain",
+			body:        "{}",
+			wantStatus:  http.StatusUnsupportedMediaType,
+			wantBody:    unsupportedMediaTypeBody,
+		},
 	} {
-		t.Run("returns bad request status if the payload "+name, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			w := sign(t, ts, "application/json", body)
+			w := sign(t, ts, tt.contentType, tt.body)
 
-			assert.Equal(t, http.StatusBadRequest, w.Code)
-		})
-	}
+			assert.Equal(t, tt.wantStatus, w.Code)
 
-	for name, contentType := range map[string]string{
-		"accepts a content type with parameters": "application/json; charset=utf-8",
-		"accepts a content type in mixed case":   "Application/JSON",
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			w := sign(t, ts, contentType, "{}")
-
-			assert.Equal(t, http.StatusOK, w.Code)
-		})
-	}
-
-	for name, contentType := range map[string]string{
-		"is missing":  "",
-		"is not JSON": "text/plain",
-	} {
-		t.Run("returns unsupported media type status if the content type "+name, func(t *testing.T) {
-			t.Parallel()
-
-			w := sign(t, ts, contentType, "{}")
-
-			assert.Equal(t, http.StatusUnsupportedMediaType, w.Code)
-			assert.JSONEq(t, `{"error": "content type must be application/json", "statusCode": 415}`, w.Body.String())
+			if tt.wantBody != "" {
+				assert.JSONEq(t, tt.wantBody, w.Body.String())
+			}
 		})
 	}
 

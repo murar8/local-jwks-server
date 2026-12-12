@@ -14,19 +14,17 @@ import (
 	"github.com/murar8/local-jwks-server/internal/token"
 )
 
+func rsaAlgs() []jwa.SignatureAlgorithm {
+	return []jwa.SignatureAlgorithm{
+		jwa.RS256(), jwa.RS384(), jwa.RS512(),
+		jwa.PS256(), jwa.PS384(), jwa.PS512(),
+	}
+}
+
 func TestGenerateRawKey(t *testing.T) {
 	t.Parallel()
 
-	rsas := []jwa.SignatureAlgorithm{
-		jwa.RS256(),
-		jwa.RS384(),
-		jwa.RS512(),
-		jwa.PS256(),
-		jwa.PS384(),
-		jwa.PS512(),
-	}
-
-	for _, alg := range rsas {
+	for _, alg := range rsaAlgs() {
 		t.Run(fmt.Sprintf("generates a %s key", alg), func(t *testing.T) {
 			t.Parallel()
 
@@ -36,25 +34,20 @@ func TestGenerateRawKey(t *testing.T) {
 		})
 	}
 
-	ecdsas := []struct {
-		alg   jwa.SignatureAlgorithm
-		curve elliptic.Curve
-	}{
-		{jwa.ES256(), elliptic.P256()},
-		{jwa.ES384(), elliptic.P384()},
-		{jwa.ES512(), elliptic.P521()},
-	}
-
-	for _, tt := range ecdsas {
-		t.Run(fmt.Sprintf("generates a %s key", tt.alg), func(t *testing.T) {
+	for alg, curve := range map[jwa.SignatureAlgorithm]elliptic.Curve{
+		jwa.ES256(): elliptic.P256(),
+		jwa.ES384(): elliptic.P384(),
+		jwa.ES512(): elliptic.P521(),
+	} {
+		t.Run(fmt.Sprintf("generates a %s key", alg), func(t *testing.T) {
 			t.Parallel()
 
-			key, err := token.GeneratePrivateKey(tt.alg, 2048)
+			key, err := token.GeneratePrivateKey(alg, 2048)
 			require.NoError(t, err)
 
 			ecdsaKey, ok := key.(*ecdsa.PrivateKey)
 			require.True(t, ok)
-			assert.Equal(t, tt.curve, ecdsaKey.Curve)
+			assert.Equal(t, curve, ecdsaKey.Curve)
 		})
 	}
 
