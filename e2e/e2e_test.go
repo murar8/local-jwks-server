@@ -43,16 +43,15 @@ func TestHandlers(t *testing.T) {
 		res, err := client.Post(endpoint(t, "/jwt/sign"), "application/json", strings.NewReader(body))
 
 		require.NoError(t, err)
+
+		defer res.Body.Close()
+
 		assert.Equal(t, http.StatusOK, res.StatusCode)
 
 		var data map[string]string
-
-		err = json.NewDecoder(res.Body).Decode(&data)
-		res.Body.Close()
+		require.NoError(t, json.NewDecoder(res.Body).Decode(&data))
 
 		token = data["jwt"]
-
-		require.NoError(t, err)
 		assert.NotEmpty(t, token)
 	})
 
