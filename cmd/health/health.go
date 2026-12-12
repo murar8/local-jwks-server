@@ -15,7 +15,10 @@ import (
 	"github.com/murar8/local-jwks-server/internal/config"
 )
 
-func check(url string, timeout time.Duration) error {
+// Must stay below the Dockerfile HEALTHCHECK --timeout.
+const timeout = 5 * time.Second
+
+func check(url string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
@@ -24,7 +27,10 @@ func check(url string, timeout time.Duration) error {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
 
-	res, err := http.DefaultClient.Do(req)
+	// Zero Transport ignores HTTP_PROXY.
+	client := &http.Client{Transport: &http.Transport{}}
+
+	res, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("request failed: %w", err)
 	}
@@ -47,7 +53,7 @@ func main() {
 	host := net.JoinHostPort(cfg.Server.Addr.String(), strconv.Itoa(int(cfg.Server.Port)))
 	url := fmt.Sprintf("http://%s/health", host)
 
-	if err = check(url, cfg.Server.HTTPReqTimeout); err != nil {
+	if err = check(url); err != nil {
 		log.Fatalf("health check failed: %v", err)
 	}
 }
