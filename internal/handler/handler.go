@@ -22,12 +22,7 @@ func New(tokenService token.Service) Handler {
 }
 
 func (h *handler) HandleJWKS(w http.ResponseWriter, r *http.Request) {
-	if set, err := h.tokenService.GetKeySet(); err != nil {
-		res := &ErrorResponse{Error: err.Error(), StatusCode: http.StatusInternalServerError}
-		render.Render(w, r, res)
-	} else {
-		render.JSON(w, r, set)
-	}
+	render.JSON(w, r, h.tokenService.GetKeySet())
 }
 
 func (h *handler) HandleSign(w http.ResponseWriter, r *http.Request) {

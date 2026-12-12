@@ -3,12 +3,12 @@ package token
 import (
 	"crypto/ecdsa"
 	"crypto/rsa"
-	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"fmt"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk/jwkbb"
 )
 
 var (
@@ -24,61 +24,48 @@ var (
 	ErrUnsupportedParseAlgorithm = errors.New("unsupported algorithm for key parsing")
 )
 
-// ParsePrivateKey parses a private key from PEM format.
+// ParsePrivateKey parses a private key from PEM format. The block type must
+// match the encoding: "RSA PRIVATE KEY", "EC PRIVATE KEY" or "PRIVATE KEY".
 func ParsePrivateKey(data []byte, alg jwa.SignatureAlgorithm) (interface{}, error) {
-	var key interface{}
-	var err error
-
 	block, _ := pem.Decode(data)
 	if block == nil {
 		return nil, ErrInvalidPEM
 	}
 
-	if key, err = x509.ParsePKCS8PrivateKey(block.Bytes); err != nil {
-		if key, err = x509.ParsePKCS1PrivateKey(block.Bytes); err != nil {
-			if key, err = x509.ParseECPrivateKey(block.Bytes); err != nil {
-				return nil, fmt.Errorf("%w: %s", ErrInvalidPEM, "failed to parse private key")
-			}
-		}
+	key, err := jwkbb.DecodeX509(block)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidPEM, err)
 	}
 
 	if err = validateKey(key, alg); err != nil {
 		return nil, err
 	}
 
-	return key, err
+	return key, nil
 }
 
 func validateKey(key interface{}, alg jwa.SignatureAlgorithm) error {
-	var err error
-
-	switch alg {
-	case
-		jwa.RS256,
-		jwa.RS384,
-		jwa.RS512,
-		jwa.PS256,
-		jwa.PS384,
-		jwa.PS512:
+	if isRSA(alg) {
 		if _, ok := key.(*rsa.PrivateKey); !ok {
-			err = fmt.Errorf("%w: expected RSA private key", ErrWrongKeyType)
+			return fmt.Errorf("%w: expected RSA private key", ErrWrongKeyType)
 		}
-	case
-		jwa.ES256,
-		jwa.ES384,
-		jwa.ES512:
-		ecdsaKey, ok := key.(*ecdsa.PrivateKey)
-		if ok {
-			curve, _ := AlgorithmToECDSACurve(alg)
-			if ecdsaKey.Curve != curve {
-				err = fmt.Errorf("%w: expected %s curve", ErrWrongKeyType, alg)
-			}
-		} else {
-			err = fmt.Errorf("%w: expected ECDSA private key", ErrWrongKeyType)
-		}
-	default:
-		err = fmt.Errorf("%w: %s", ErrUnsupportedParseAlgorithm, alg)
+
+		return nil
 	}
 
-	return err
+	curve, err := AlgorithmToECDSACurve(alg)
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrUnsupportedParseAlgorithm, alg)
+	}
+
+	ecdsaKey, ok := key.(*ecdsa.PrivateKey)
+	if !ok {
+		return fmt.Errorf("%w: expected ECDSA private key", ErrWrongKeyType)
+	}
+
+	if ecdsaKey.Curve != curve {
+		return fmt.Errorf("%w: expected %s curve", ErrWrongKeyType, alg)
+	}
+
+	return nil
 }

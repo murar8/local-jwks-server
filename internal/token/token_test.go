@@ -1,7 +1,6 @@
 package token_test
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -10,9 +9,9 @@ import (
 
 	"encoding/base64"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/token"
 	"github.com/stretchr/testify/assert"
@@ -26,7 +25,7 @@ func TestFromRawKey(t *testing.T) {
 		t.Parallel()
 
 		key, _ := rsa.GenerateKey(rand.Reader, 2048)
-		ts, err := token.FromRawKey(key, &config.JWK{Alg: "RS256"})
+		ts, err := token.FromRawKey(key, &config.JWK{Alg: jwa.RS256()})
 
 		require.NoError(t, err)
 		assert.NotNil(t, ts)
@@ -35,27 +34,10 @@ func TestFromRawKey(t *testing.T) {
 	t.Run("returns an error if the key is invalid", func(t *testing.T) {
 		t.Parallel()
 
-		ts, err := token.FromRawKey("invalid", &config.JWK{Alg: "RS256"})
+		ts, err := token.FromRawKey("invalid", &config.JWK{Alg: jwa.RS256()})
 
 		assert.Nil(t, ts)
 		assert.Error(t, err)
-	})
-}
-
-func TestGetKey(t *testing.T) {
-	t.Parallel()
-
-	t.Run("returns a JWK key", func(t *testing.T) {
-		t.Parallel()
-
-		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
-		cfg := &config.JWK{Alg: jwa.RS256, KeyOps: []jwk.KeyOperation{"sign", "verify"}}
-		ts, _ := token.FromRawKey(raw, cfg)
-		key := ts.GetKey()
-
-		assert.NotNil(t, key)
-		assert.Equal(t, cfg.Alg, key.Algorithm())
-		assert.Equal(t, cfg.KeyOps, key.KeyOps())
 	})
 }
 
@@ -66,29 +48,39 @@ func TestGetKeySet(t *testing.T) {
 		t.Parallel()
 
 		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
-		cfg := &config.JWK{Alg: jwa.RS256, KeyOps: []jwk.KeyOperation{"sign", "verify"}}
+		cfg := &config.JWK{Alg: jwa.RS256(), KeyOps: []jwk.KeyOperation{"sign", "verify"}}
 		ts, _ := token.FromRawKey(raw, cfg)
-		set, err := ts.GetKeySet()
+		set := ts.GetKeySet()
 
-		require.NoError(t, err)
 		assert.Equal(t, 1, set.Len())
 
 		key, _ := set.Key(0)
 
-		assert.NotNil(t, key.KeyID())
-		assert.Equal(t, "sig", key.KeyUsage())
-		assert.Equal(t, cfg.Alg, key.Algorithm())
-		assert.Equal(t, cfg.KeyOps, key.KeyOps())
+		_, ok := key.KeyID()
+		assert.True(t, ok)
 
-		km, _ := key.AsMap(context.Background())
+		use, _ := key.KeyUsage()
+		assert.Equal(t, "sig", use)
 
-		// Make sure the private key is not included in the key set.
-		assert.Nil(t, km["d"])
-		assert.Nil(t, km["p"])
-		assert.Nil(t, km["q"])
-		assert.Nil(t, km["dp"])
-		assert.Nil(t, km["dq"])
-		assert.Nil(t, km["qi"])
+		alg, _ := key.Algorithm()
+		assert.Equal(t, cfg.Alg, alg)
+
+		ops, _ := key.KeyOps()
+		assert.Equal(t, cfg.KeyOps, ops)
+
+		private, err := jwk.IsPrivateKey(key)
+		require.NoError(t, err)
+		assert.False(t, private)
+	})
+
+	t.Run("omits key_ops when not configured", func(t *testing.T) {
+		t.Parallel()
+
+		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
+		ts, _ := token.FromRawKey(raw, &config.JWK{Alg: jwa.RS256()})
+		key, _ := ts.GetKeySet().Key(0)
+
+		assert.False(t, key.Has(jwk.KeyOpsKey))
 	})
 }
 
@@ -99,22 +91,27 @@ func TestSignToken(t *testing.T) {
 		t.Parallel()
 
 		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
-		cfg := &config.JWK{Alg: jwa.RS256}
+		cfg := &config.JWK{Alg: jwa.RS256()}
 		ts, _ := token.FromRawKey(raw, cfg)
 		payload := map[string]interface{}{"sub": "john-doe", "name": "John Doe"}
 		token, err := ts.SignToken(payload)
 		decoded, _ := jwt.Parse(token, jwt.WithKey(cfg.Alg, raw))
 
 		require.NoError(t, err)
-		assert.Equal(t, payload["sub"], decoded.Subject())
-		assert.Equal(t, payload["name"], decoded.PrivateClaims()["name"])
+
+		sub, _ := decoded.Subject()
+		assert.Equal(t, payload["sub"], sub)
+
+		name, err := jwt.Get[string](decoded, "name")
+		require.NoError(t, err)
+		assert.Equal(t, payload["name"], name)
 	})
 
 	t.Run("flattens audience when enabled", func(t *testing.T) {
 		t.Parallel()
 
 		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
-		cfg := &config.JWK{Alg: jwa.RS256, FlattenAudience: true}
+		cfg := &config.JWK{Alg: jwa.RS256(), FlattenAudience: true}
 		ts, _ := token.FromRawKey(raw, cfg)
 
 		// Create a payload with a single audience value as an array
@@ -131,7 +128,7 @@ func TestSignToken(t *testing.T) {
 		require.NoError(t, err)
 
 		// Audience should be accessible as an array via the API
-		aud := token.Audience()
+		aud, _ := token.Audience()
 		assert.Len(t, aud, 1)
 		assert.Equal(t, "single-audience", aud[0])
 
@@ -163,7 +160,7 @@ func TestSignToken(t *testing.T) {
 		t.Parallel()
 
 		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
-		cfg := &config.JWK{Alg: jwa.RS256}
+		cfg := &config.JWK{Alg: jwa.RS256()}
 		ts, _ := token.FromRawKey(raw, cfg)
 		payload := map[string]interface{}{"iat": "invalid"}
 		token, err := ts.SignToken(payload)

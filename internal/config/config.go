@@ -3,11 +3,12 @@ package config
 import (
 	"fmt"
 	"net"
+	"reflect"
 	"time"
 
 	"github.com/caarlos0/env/v11"
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 )
 
 type JWK struct {
@@ -29,8 +30,21 @@ type Config struct {
 	JWK    JWK    `envPrefix:"JWK_"`
 }
 
+func parseSignatureAlgorithm(v string) (interface{}, error) {
+	alg, ok := jwa.LookupSignatureAlgorithm(v)
+	if !ok {
+		return nil, fmt.Errorf("unknown signature algorithm %q", v)
+	}
+
+	return alg, nil
+}
+
 func New() (*Config, error) {
-	cfg, err := env.ParseAs[Config]()
+	cfg, err := env.ParseAsWithOptions[Config](env.Options{
+		FuncMap: map[reflect.Type]env.ParserFunc{
+			reflect.TypeFor[jwa.SignatureAlgorithm](): parseSignatureAlgorithm,
+		},
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse config: %w", err)
 	}

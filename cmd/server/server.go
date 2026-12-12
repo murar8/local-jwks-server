@@ -57,6 +57,10 @@ func createRouter() *chi.Mux {
 }
 
 func main() {
+	if err := token.AllowLegacyRSAKeys(); err != nil {
+		log.Fatalf("failed to configure key policy: %s", err)
+	}
+
 	cfg, err := config.New()
 	if err != nil {
 		log.Fatalf("failed to initialize config: %s", err)

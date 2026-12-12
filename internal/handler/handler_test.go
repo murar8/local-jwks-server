@@ -3,13 +3,13 @@ package handler_test
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/handler"
 	"github.com/murar8/local-jwks-server/internal/token"
@@ -17,22 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type failingTokenService struct{}
-
-func (f *failingTokenService) GetKey() jwk.Key {
-	return nil
-}
-
-func (f *failingTokenService) GetKeySet() (jwk.Set, error) {
-	return nil, errors.New("failed to build key set")
-}
-
-func (f *failingTokenService) SignToken(map[string]interface{}) ([]byte, error) {
-	return nil, errors.New("failed to sign token")
-}
-
 func makeTokenService() token.Service {
-	cfg := config.JWK{Alg: "RS256", KeyOps: jwk.KeyOperationList{"sign", "verify"}}
+	cfg := config.JWK{Alg: jwa.RS256(), KeyOps: jwk.KeyOperationList{"sign", "verify"}}
 	raw, _ := token.GeneratePrivateKey(cfg.Alg, 2048)
 	ts, _ := token.FromRawKey(raw, &cfg)
 	return ts
@@ -78,22 +64,6 @@ func TestHandleJWKS(t *testing.T) {
 		assert.Equal(t, "RSA", data["keys"][0]["kty"])
 		assert.Equal(t, "RS256", data["keys"][0]["alg"])
 	})
-
-	t.Run(("returns an error if the key set cannot be generated"), func(t *testing.T) {
-		t.Parallel()
-
-		ts := &failingTokenService{}
-		res := makeHandleJWKSRequest(ts)
-
-		var data map[string]interface{}
-		err := json.NewDecoder(res.Body).Decode(&data)
-		res.Body.Close()
-
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusInternalServerError, res.StatusCode)
-		assert.EqualValues(t, http.StatusInternalServerError, data["statusCode"])
-		assert.Equal(t, "failed to build key set", data["error"])
-	})
 }
 
 func TestHandleSign(t *testing.T) {
@@ -113,18 +83,18 @@ func TestHandleSign(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, res.StatusCode)
 
-		key := ts.GetKey()
-
-		var raw interface{}
-		_ = key.Raw(&raw)
-
+		set := ts.GetKeySet()
 		encoded, _ := (data["jwt"].(string))
 
-		parsed, err := jwt.Parse([]byte(encoded), jwt.WithKey(key.Algorithm(), raw))
+		parsed, err := jwt.Parse([]byte(encoded), jwt.WithKeySet(set))
 
 		require.NoError(t, err)
-		assert.Equal(t, "john_doe", parsed.Subject())
-		assert.Equal(t, "value", parsed.PrivateClaims()["custom"])
+		sub, _ := parsed.Subject()
+		assert.Equal(t, "john_doe", sub)
+
+		custom, err := jwt.Get[string](parsed, "custom")
+		require.NoError(t, err)
+		assert.Equal(t, "value", custom)
 	})
 
 	t.Run(("returns bad request status if the payload is invalid"), func(t *testing.T) {

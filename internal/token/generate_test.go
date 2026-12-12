@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/murar8/local-jwks-server/internal/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,12 +17,12 @@ func TestGenerateRawKey(t *testing.T) {
 	t.Parallel()
 
 	rsas := []jwa.SignatureAlgorithm{
-		jwa.RS256,
-		jwa.RS384,
-		jwa.RS512,
-		jwa.PS256,
-		jwa.PS384,
-		jwa.PS512,
+		jwa.RS256(),
+		jwa.RS384(),
+		jwa.RS512(),
+		jwa.PS256(),
+		jwa.PS384(),
+		jwa.PS512(),
 	}
 
 	for _, alg := range rsas {
@@ -39,9 +39,9 @@ func TestGenerateRawKey(t *testing.T) {
 		alg   jwa.SignatureAlgorithm
 		curve elliptic.Curve
 	}{
-		{jwa.ES256, elliptic.P256()},
-		{jwa.ES384, elliptic.P384()},
-		{jwa.ES512, elliptic.P521()},
+		{jwa.ES256(), elliptic.P256()},
+		{jwa.ES384(), elliptic.P384()},
+		{jwa.ES512(), elliptic.P521()},
 	}
 
 	for _, tt := range ecdsas {
@@ -61,7 +61,7 @@ func TestGenerateRawKey(t *testing.T) {
 	t.Run("returns an error for unsupported algorithms", func(t *testing.T) {
 		t.Parallel()
 
-		key, err := token.GeneratePrivateKey(jwa.HS256, 2048)
+		key, err := token.GeneratePrivateKey(jwa.HS256(), 2048)
 		assert.Nil(t, key)
 		require.ErrorIs(t, err, token.ErrUnsupportedGenAlgorithm)
 		assert.EqualError(t, err, "unsupported algorithm for key generation: HS256")
