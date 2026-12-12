@@ -63,6 +63,13 @@ func TestNew(t *testing.T) {
 		assert.ErrorContains(t, err, "out of range")
 	})
 
+	t.Run("returns an error if a key operation is unknown", func(t *testing.T) {
+		t.Setenv("JWK_KEY_OPS", "sign,bogus")
+		cfg, err := config.New()
+		assert.Nil(t, cfg)
+		assert.ErrorContains(t, err, "invalid keyoperation bogus")
+	})
+
 	t.Run("returns an error if the algorithm is unknown", func(t *testing.T) {
 		t.Setenv("JWK_ALG", "invalid")
 		cfg, err := config.New()
