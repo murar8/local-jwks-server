@@ -2,6 +2,9 @@
 package main
 
 import (
+	"crypto"
+	"errors"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -15,35 +18,30 @@ import (
 	"github.com/murar8/local-jwks-server/internal/token"
 )
 
-func createPrivateKey(cfg *config.JWK) (interface{}, error) {
+func createPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 	keyFile, err := os.ReadFile(cfg.KeyFile)
-	if err != nil && !os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
+		log.Println("key file not found, generating a random key")
+		return token.GeneratePrivateKey(cfg.Alg, cfg.RsaKeySize)
+	}
+
+	if err != nil {
 		return nil, err
 	}
 
-	var privateKey interface{}
+	log.Printf("using key from %s", cfg.KeyFile)
 
-	if os.IsNotExist(err) {
-		log.Println("key file not found, generating a random key")
-		privateKey, err = token.GeneratePrivateKey(cfg.Alg, cfg.RsaKeySize)
-	} else {
-		log.Printf("using key from %s", cfg.KeyFile)
-		privateKey, err = token.ParsePrivateKey(keyFile, cfg.Alg)
-	}
-
-	return privateKey, err
+	return token.ParsePrivateKey(keyFile, cfg.Alg)
 }
 
 func createRouter() *chi.Mux {
 	router := chi.NewRouter()
 
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
-		res := &handler.ErrorResponse{Error: "not found", StatusCode: http.StatusNotFound}
-		render.Render(w, r, res)
+		handler.RenderError(w, r, http.StatusNotFound, "not found")
 	})
 	router.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
-		res := &handler.ErrorResponse{Error: "method not allowed", StatusCode: http.StatusMethodNotAllowed}
-		render.Render(w, r, res)
+		handler.RenderError(w, r, http.StatusMethodNotAllowed, "method not allowed")
 	})
 
 	router.Use(middleware.AllowContentType("application/json"))
@@ -81,11 +79,11 @@ func main() {
 	router.Get("/.well-known/jwks.json", handlers.HandleJWKS)
 	router.Post("/jwt/sign", handlers.HandleSign)
 
-	addr := net.TCPAddr{IP: cfg.Server.Addr, Port: cfg.Server.Port}
-	log.Printf("listening on %s", addr.String())
+	addr := (&net.TCPAddr{IP: cfg.Server.Addr, Port: int(cfg.Server.Port)}).String()
+	log.Printf("listening on %s", addr)
 
 	server := &http.Server{
-		Addr:              addr.String(),
+		Addr:              addr,
 		Handler:           router,
 		ReadHeaderTimeout: cfg.Server.HTTPReqTimeout,
 	}

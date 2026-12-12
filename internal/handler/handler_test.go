@@ -17,14 +17,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func makeTokenService() token.Service {
+func makeTokenService(t *testing.T) *token.Service {
+	t.Helper()
 	cfg := config.JWK{Alg: jwa.RS256(), KeyOps: jwk.KeyOperationList{"sign", "verify"}}
-	raw, _ := token.GeneratePrivateKey(cfg.Alg, 2048)
-	ts, _ := token.FromRawKey(raw, &cfg)
+	raw, err := token.GeneratePrivateKey(cfg.Alg, 2048)
+	require.NoError(t, err)
+	ts, err := token.FromRawKey(raw, &cfg)
+	require.NoError(t, err)
 	return ts
 }
 
-func makeHandleJWKSRequest(ts token.Service) *http.Response {
+func makeHandleJWKSRequest(ts *token.Service) *http.Response {
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil)
 	w := httptest.NewRecorder()
 	h := handler.New(ts)
@@ -32,11 +35,10 @@ func makeHandleJWKSRequest(ts token.Service) *http.Response {
 	return w.Result()
 }
 
-func makeHandleSignRequest(ts token.Service, payload interface{}) *http.Response {
+func makeHandleSignRequest(t *testing.T, ts *token.Service, payload any) *http.Response {
+	t.Helper()
 	body, err := json.Marshal(payload)
-	if err != nil {
-		panic(err)
-	}
+	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodPost, "/jwt/sign", bytes.NewReader(body))
 	w := httptest.NewRecorder()
@@ -48,45 +50,49 @@ func makeHandleSignRequest(ts token.Service, payload interface{}) *http.Response
 func TestHandleJWKS(t *testing.T) {
 	t.Parallel()
 
-	t.Run(("serializes the supplied JWK set"), func(t *testing.T) {
+	t.Run("serializes the supplied JWK set", func(t *testing.T) {
 		t.Parallel()
 
-		ts := makeTokenService()
+		ts := makeTokenService(t)
 		res := makeHandleJWKSRequest(ts)
 
-		var data map[string][]map[string]interface{}
+		var data struct {
+			Keys []struct {
+				Use string `json:"use"`
+				Kty string `json:"kty"`
+				Alg string `json:"alg"`
+			} `json:"keys"`
+		}
 		err := json.NewDecoder(res.Body).Decode(&data)
 		res.Body.Close()
 
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.Equal(t, "sig", data["keys"][0]["use"])
-		assert.Equal(t, "RSA", data["keys"][0]["kty"])
-		assert.Equal(t, "RS256", data["keys"][0]["alg"])
+		require.Len(t, data.Keys, 1)
+		assert.Equal(t, "sig", data.Keys[0].Use)
+		assert.Equal(t, "RSA", data.Keys[0].Kty)
+		assert.Equal(t, "RS256", data.Keys[0].Alg)
 	})
 }
 
 func TestHandleSign(t *testing.T) {
 	t.Parallel()
 
-	t.Run(("generates a signed jwt with the provided payload"), func(t *testing.T) {
+	t.Run("generates a signed jwt with the provided payload", func(t *testing.T) {
 		t.Parallel()
 
-		ts := makeTokenService()
-		payload := map[string]interface{}{"sub": "john_doe", "custom": "value"}
-		res := makeHandleSignRequest(ts, payload)
+		ts := makeTokenService(t)
+		payload := map[string]string{"sub": "john_doe", "custom": "value"}
+		res := makeHandleSignRequest(t, ts, payload)
 
-		var data map[string]interface{}
+		var data handler.HandleSignResponse
 		err := json.NewDecoder(res.Body).Decode(&data)
 		res.Body.Close()
 
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, res.StatusCode)
 
-		set := ts.GetKeySet()
-		encoded, _ := (data["jwt"].(string))
-
-		parsed, err := jwt.Parse([]byte(encoded), jwt.WithKeySet(set))
+		parsed, err := jwt.ParseString(data.Jwt, jwt.WithKeySet(ts.KeySet()))
 
 		require.NoError(t, err)
 		sub, _ := parsed.Subject()
@@ -97,29 +103,29 @@ func TestHandleSign(t *testing.T) {
 		assert.Equal(t, "value", custom)
 	})
 
-	t.Run(("returns bad request status if the payload is invalid"), func(t *testing.T) {
+	t.Run("returns unprocessable entity status if a claim is invalid", func(t *testing.T) {
 		t.Parallel()
 
-		payload := map[string]interface{}{"iat": "invalid"}
-		res := makeHandleSignRequest(makeTokenService(), payload)
+		payload := map[string]string{"iat": "invalid"}
+		res := makeHandleSignRequest(t, makeTokenService(t), payload)
 		res.Body.Close()
 
-		assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+		assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 	})
 
-	t.Run(("returns unprocessable entity status if the payload is malformed"), func(t *testing.T) {
+	t.Run("returns unprocessable entity status if the payload is malformed", func(t *testing.T) {
 		t.Parallel()
 
-		ts := makeTokenService()
-		res := makeHandleSignRequest(ts, "invalid")
+		ts := makeTokenService(t)
+		res := makeHandleSignRequest(t, ts, "invalid")
 
-		var data map[string]interface{}
+		var data handler.ErrorResponse
 		err := json.NewDecoder(res.Body).Decode(&data)
 		res.Body.Close()
 
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
-		assert.EqualValues(t, http.StatusUnprocessableEntity, data["statusCode"])
-		assert.NotNil(t, data["error"])
+		assert.Equal(t, http.StatusUnprocessableEntity, data.StatusCode)
+		assert.NotEmpty(t, data.Error)
 	})
 }
