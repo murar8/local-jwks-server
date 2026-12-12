@@ -7,9 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/murar8/local-jwks-server/internal/config"
@@ -50,10 +48,7 @@ func main() {
 		log.Fatalf("failed to load config: %v", err)
 	}
 
-	host := net.JoinHostPort(cfg.Server.Addr.String(), strconv.Itoa(int(cfg.Server.Port)))
-	url := fmt.Sprintf("http://%s/health", host)
-
-	if err = check(url); err != nil {
+	if err = check("http://" + cfg.Server.HostPort() + "/health"); err != nil {
 		log.Fatalf("health check failed: %v", err)
 	}
 }

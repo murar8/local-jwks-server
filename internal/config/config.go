@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,10 @@ type Server struct {
 	Addr           net.IP        `env:"ADDR,notEmpty"    envDefault:"0.0.0.0"`
 	Port           uint16        `env:"PORT,notEmpty"    envDefault:"8080"`
 	HTTPReqTimeout time.Duration `env:"HTTP_REQ_TIMEOUT" envDefault:"30s"`
+}
+
+func (s Server) HostPort() string {
+	return net.JoinHostPort(s.Addr.String(), strconv.Itoa(int(s.Port)))
 }
 
 type Config struct {
