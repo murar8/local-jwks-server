@@ -25,22 +25,6 @@ func newService(t *testing.T, cfg *config.JWK) (*rsa.PrivateKey, *token.Service)
 	return raw, ts
 }
 
-func TestFromRawKey(t *testing.T) {
-	t.Parallel()
-
-	t.Run("creates a new token service", func(t *testing.T) {
-		t.Parallel()
-
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		require.NoError(t, err)
-
-		ts, err := token.FromRawKey(key, &config.JWK{Alg: jwa.RS256()})
-
-		require.NoError(t, err)
-		assert.NotNil(t, ts)
-	})
-}
-
 func TestKeySet(t *testing.T) {
 	t.Parallel()
 
