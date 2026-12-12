@@ -111,7 +111,7 @@ prek install
 ### Starting a development server
 
 ```bash
-go run github.com/cosmtrek/air@latest
+go run github.com/air-verse/air@latest
 ```
 
 ### Running the unit test suite
