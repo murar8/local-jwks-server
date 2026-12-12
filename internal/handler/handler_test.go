@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
@@ -111,6 +112,16 @@ func TestHandleSign(t *testing.T) {
 		res.Body.Close()
 
 		assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
+	})
+
+	t.Run("returns unprocessable entity status if the payload has trailing data", func(t *testing.T) {
+		t.Parallel()
+
+		req := httptest.NewRequest(http.MethodPost, "/jwt/sign", strings.NewReader("{} garbage"))
+		w := httptest.NewRecorder()
+		handler.New(makeTokenService(t)).HandleSign(w, req)
+
+		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
 	})
 
 	t.Run("returns unprocessable entity status if the payload is malformed", func(t *testing.T) {
