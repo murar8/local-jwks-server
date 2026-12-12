@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 
 // Must stay below the Dockerfile HEALTHCHECK --timeout.
 const timeout = 5 * time.Second
+
+var errUnexpectedStatus = errors.New("unexpected status")
 
 func check(url string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -33,10 +36,10 @@ func check(url string) error {
 		return fmt.Errorf("request failed: %w", err)
 	}
 
-	res.Body.Close()
+	_ = res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("status %d", res.StatusCode)
+		return fmt.Errorf("%w: %d", errUnexpectedStatus, res.StatusCode)
 	}
 
 	return nil

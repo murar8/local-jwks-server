@@ -21,16 +21,21 @@ const timeout = 5 * time.Second
 
 func endpoint(t *testing.T, path string) string {
 	t.Helper()
+
 	u, err := url.JoinPath(os.Getenv("API_URL"), path)
 	require.NoError(t, err)
+
 	return u
 }
 
+//nolint:paralleltest // subtests share state, must run in order
 func TestHandlers(t *testing.T) {
 	client := &http.Client{Timeout: timeout}
 
-	var token string
-	var keySet jwk.Set
+	var (
+		token  string
+		keySet jwk.Set
+	)
 
 	t.Run("returns a signed JWT", func(t *testing.T) {
 		body := `{"sub": "john.doe"}`
@@ -41,8 +46,10 @@ func TestHandlers(t *testing.T) {
 		assert.Equal(t, http.StatusOK, res.StatusCode)
 
 		var data map[string]string
+
 		err = json.NewDecoder(res.Body).Decode(&data)
 		res.Body.Close()
+
 		token = data["jwt"]
 
 		require.NoError(t, err)
@@ -52,7 +59,9 @@ func TestHandlers(t *testing.T) {
 	t.Run("the server exposes a valid JWKS endpoint", func(t *testing.T) {
 		res, err := client.Get(endpoint(t, "/.well-known/jwks.json"))
 		require.NoError(t, err)
+
 		defer res.Body.Close()
+
 		require.Equal(t, http.StatusOK, res.StatusCode)
 
 		keySet, err = jwk.ParseReader(res.Body)
@@ -70,9 +79,13 @@ func TestHandlers(t *testing.T) {
 }
 
 func TestHealth(t *testing.T) {
+	t.Parallel()
+
 	client := &http.Client{Timeout: timeout}
 
 	t.Run("the server exposes a health endpoint", func(t *testing.T) {
+		t.Parallel()
+
 		res, err := client.Get(endpoint(t, "/health"))
 		require.NoError(t, err)
 		res.Body.Close()

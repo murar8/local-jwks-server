@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/handler"
 	"github.com/murar8/local-jwks-server/internal/token"
@@ -20,6 +21,7 @@ import (
 // createPrivateKey generates a random key if the default key file is missing.
 func createPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 	path := cmp.Or(cfg.KeyFile, config.DefaultKeyFile)
+
 	keyFile, err := os.ReadFile(path)
 	if cfg.KeyFile == "" && errors.Is(err, fs.ErrNotExist) {
 		log.Printf("%s not found, generating a random key", path)

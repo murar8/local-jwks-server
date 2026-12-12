@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/lestrrat-go/jwx/v4/jwt"
+
 	"github.com/murar8/local-jwks-server/internal/token"
 )
 

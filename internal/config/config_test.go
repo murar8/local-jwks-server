@@ -7,9 +7,10 @@ import (
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwk"
-	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/murar8/local-jwks-server/internal/config"
 )
 
 //nolint:paralleltest // Test is not parallelizable due to the use of environment variables.
@@ -51,6 +52,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("returns an error if environment variables are invalid", func(t *testing.T) {
 		t.Setenv("SERVER_PORT", "invalid")
+
 		cfg, err := config.New()
 		assert.Nil(t, cfg)
 		assert.Error(t, err)
@@ -58,6 +60,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("returns an error if the port is out of range", func(t *testing.T) {
 		t.Setenv("SERVER_PORT", "70000")
+
 		cfg, err := config.New()
 		assert.Nil(t, cfg)
 		assert.ErrorContains(t, err, "out of range")
@@ -65,6 +68,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("trims whitespace around key operations", func(t *testing.T) {
 		t.Setenv("JWK_KEY_OPS", " sign , verify ")
+
 		cfg, err := config.New()
 		require.NoError(t, err)
 		assert.Equal(t, jwk.KeyOperationList{"sign", "verify"}, cfg.JWK.KeyOps)
@@ -72,6 +76,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("returns an error if a key operation is unknown", func(t *testing.T) {
 		t.Setenv("JWK_KEY_OPS", "sign,bogus")
+
 		cfg, err := config.New()
 		assert.Nil(t, cfg)
 		assert.ErrorContains(t, err, "invalid keyoperation bogus")
@@ -79,6 +84,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("returns an error if the algorithm is unknown", func(t *testing.T) {
 		t.Setenv("JWK_ALG", "invalid")
+
 		cfg, err := config.New()
 		assert.Nil(t, cfg)
 		assert.ErrorContains(t, err, `unknown signature algorithm "invalid"`)
