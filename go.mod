@@ -3,7 +3,7 @@ module github.com/murar8/local-jwks-server
 go 1.27.0
 
 require (
-	github.com/caarlos0/env/v9 v9.0.0
+	github.com/caarlos0/env/v11 v11.4.2
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-chi/render v1.0.3
 	github.com/lestrrat-go/jwx/v2 v2.1.7
