@@ -17,7 +17,7 @@ import (
 // DefaultKeyFile is read when JWK_KEY_FILE is unset.
 const DefaultKeyFile = "/etc/local-jwks-server/key.pem"
 
-var ErrUnknownSignatureAlgorithm = errors.New("unknown signature algorithm")
+var errUnknownSignatureAlgorithm = errors.New("unknown signature algorithm")
 
 type JWK struct {
 	Alg             jwa.SignatureAlgorithm `env:"ALG,notEmpty"     envDefault:"RS256"`
@@ -45,7 +45,7 @@ type Config struct {
 func parseSignatureAlgorithm(v string) (any, error) {
 	alg, ok := jwa.LookupSignatureAlgorithm(v)
 	if !ok {
-		return nil, fmt.Errorf("%w %q", ErrUnknownSignatureAlgorithm, v)
+		return nil, fmt.Errorf("%w %q", errUnknownSignatureAlgorithm, v)
 	}
 
 	return alg, nil
