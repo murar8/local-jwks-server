@@ -38,7 +38,7 @@ func TestHandlers(t *testing.T) {
 		res, err := client.Post(endpoint(t, "/jwt/sign"), "application/json", strings.NewReader(body))
 
 		require.NoError(t, err)
-		assert.Equal(t, http.StatusCreated, res.StatusCode)
+		assert.Equal(t, http.StatusOK, res.StatusCode)
 
 		var data map[string]string
 		err = json.NewDecoder(res.Body).Decode(&data)

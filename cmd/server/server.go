@@ -50,7 +50,6 @@ func createRouter() *chi.Mux {
 		handler.RenderError(w, r, http.StatusMethodNotAllowed, "method not allowed")
 	})
 
-	router.Use(middleware.AllowContentType("application/json"))
 	router.Use(middleware.RequestSize(maxBodySize))
 	router.Use(middleware.Heartbeat("/health"))
 	router.Use(middleware.RequestID)

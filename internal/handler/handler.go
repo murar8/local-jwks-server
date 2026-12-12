@@ -2,7 +2,9 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
+	"mime"
 	"net/http"
 
 	"github.com/go-chi/render"
@@ -23,15 +25,32 @@ func (h *Handler) HandleJWKS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) HandleSign(w http.ResponseWriter, r *http.Request) {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		RenderError(w, r, http.StatusUnsupportedMediaType, "content type must be application/json")
+		return
+	}
+
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		RenderError(w, r, http.StatusBadRequest, err.Error())
+		status := http.StatusBadRequest
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			status = http.StatusRequestEntityTooLarge
+		}
+
+		RenderError(w, r, status, err.Error())
+
 		return
 	}
 
 	t := jwt.New()
 	if err = json.Unmarshal(body, t); err != nil {
-		RenderError(w, r, http.StatusUnprocessableEntity, err.Error())
+		status := http.StatusUnprocessableEntity
+		if _, ok := errors.AsType[*json.SyntaxError](err); ok {
+			status = http.StatusBadRequest
+		}
+
+		RenderError(w, r, status, err.Error())
+
 		return
 	}
 
@@ -41,5 +60,5 @@ func (h *Handler) HandleSign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	render.Render(w, r, &HandleSignResponse{Jwt: string(signed)})
+	render.JSON(w, r, &HandleSignResponse{Jwt: string(signed)})
 }
