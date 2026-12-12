@@ -47,7 +47,7 @@ func TestKeySet(t *testing.T) {
 	t.Run("returns a JWK key set", func(t *testing.T) {
 		t.Parallel()
 
-		cfg := &config.JWK{Alg: jwa.RS256(), KeyOps: []jwk.KeyOperation{"sign", "verify"}}
+		cfg := &config.JWK{Alg: jwa.RS256()}
 		_, ts := newService(t, cfg)
 		set := ts.KeySet()
 
@@ -59,21 +59,29 @@ func TestKeySet(t *testing.T) {
 		_, ok = key.KeyID()
 		assert.True(t, ok)
 
-		use, _ := key.KeyUsage()
-		assert.Equal(t, "sig", use)
-
 		alg, _ := key.Algorithm()
 		assert.Equal(t, cfg.Alg, alg)
-
-		ops, _ := key.KeyOps()
-		assert.Equal(t, cfg.KeyOps, ops)
 
 		private, err := jwk.IsPrivateKey(key)
 		require.NoError(t, err)
 		assert.False(t, private)
 	})
 
-	t.Run("omits key_ops when not configured", func(t *testing.T) {
+	t.Run("sets key_ops instead of use when key_ops is configured", func(t *testing.T) {
+		t.Parallel()
+
+		cfg := &config.JWK{Alg: jwa.RS256(), KeyOps: jwk.KeyOperationList{"sign", "verify"}}
+		_, ts := newService(t, cfg)
+		key, ok := ts.KeySet().Key(0)
+		require.True(t, ok)
+
+		assert.False(t, key.Has(jwk.KeyUsageKey))
+
+		ops, _ := key.KeyOps()
+		assert.Equal(t, cfg.KeyOps, ops)
+	})
+
+	t.Run("sets use instead of key_ops when key_ops is not configured", func(t *testing.T) {
 		t.Parallel()
 
 		_, ts := newService(t, &config.JWK{Alg: jwa.RS256()})
@@ -81,6 +89,9 @@ func TestKeySet(t *testing.T) {
 		require.True(t, ok)
 
 		assert.False(t, key.Has(jwk.KeyOpsKey))
+
+		use, _ := key.KeyUsage()
+		assert.Equal(t, "sig", use)
 	})
 }
 

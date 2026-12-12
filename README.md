@@ -58,7 +58,6 @@ curl http://localhost:8080/.well-known/jwks.json
         {
             "alg": "RS256",
             "e": "AQAB",
-            "key_ops": null,
             "kid": "IEff3BluQ9g1FfhnXfnemjW_7nfUBwV-eZdoXPdUjeg",
             "kty": "RSA",
             "n": "v2quwe3LT7bdgtbk0VThV-XUcs0qEeyYqz_CzfHDQLICf7wv-mAyOm3P6QFxKRF35n0Qx5iPjliiw6cOXpMVYHONI_IcTeGunhqx2OTQhNgPOmQytPtaiIRlG5Gu8-y79Gy4rDqt2OSxOAoBMvxlJcBM9wKy8wbeyW8Gkdtpu_fIvJZlgygazzKOQ4gI8roPpxOj5hjupsGjlYWsdAiPUAZxru0aOeBIl2b9qVxTyWLysGkf5XSR03jS3dMD3x1D10uOpAJYqTIw0FXTJTtTf5klAxaD1RNRgqovAd1TOtB-WEwgLH8dkZTC1z7jdccYK1XuRLSFE8YBcJA3gsvIGw",
@@ -88,16 +87,16 @@ curl -X POST -H "Content-Type: application/json" -d '{ "sub": "lnzmrr@gmail.com"
 
 All configuration is managed via environment variables:
 
-| Name                    | Description                                 | Default                        |
-| ----------------------- | ------------------------------------------- | ------------------------------ |
-| JWK_ALG                 | RFC7518 JWS Algorithm.                      | RS256                          |
-| JWK_KEY_FILE            | Private key file path. Must exist if set.   | /etc/local-jwks-server/key.pem |
-| JWK_RSA_KEY_SIZE        | RSA key size.                               | 2048                           |
-| JWK_KEY_OPS             | RFC7517 Key Operations, comma separated.    | -                              |
-| JWK_FLATTEN_AUDIENCE    | Flatten audience to string if single value. | false                          |
-| SERVER_ADDR             | Server listening address.                   | 0.0.0.0                        |
-| SERVER_PORT             | Server listening port.                      | 8080                           |
-| SERVER_HTTP_REQ_TIMEOUT | Server HTTP request timeout.                | 30s                            |
+| Name                    | Description                                              | Default                        |
+| ----------------------- | -------------------------------------------------------- | ------------------------------ |
+| JWK_ALG                 | RFC7518 JWS Algorithm.                                   | RS256                          |
+| JWK_KEY_FILE            | Private key file path. Must exist if set.                | /etc/local-jwks-server/key.pem |
+| JWK_RSA_KEY_SIZE        | RSA key size.                                            | 2048                           |
+| JWK_KEY_OPS             | RFC7517 Key Operations, comma separated. Replaces `use`. | -                              |
+| JWK_FLATTEN_AUDIENCE    | Flatten audience to string if single value.              | false                          |
+| SERVER_ADDR             | Server listening address.                                | 0.0.0.0                        |
+| SERVER_PORT             | Server listening port.                                   | 8080                           |
+| SERVER_HTTP_REQ_TIMEOUT | Server HTTP request timeout.                             | 30s                            |
 
 ## Contributing
 

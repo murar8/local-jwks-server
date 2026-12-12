@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
-	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/handler"
@@ -20,7 +19,7 @@ import (
 
 func makeTokenService(t *testing.T) *token.Service {
 	t.Helper()
-	cfg := config.JWK{Alg: jwa.RS256(), KeyOps: jwk.KeyOperationList{"sign", "verify"}}
+	cfg := config.JWK{Alg: jwa.RS256()}
 	raw, err := token.GeneratePrivateKey(cfg.Alg, 2048)
 	require.NoError(t, err)
 	ts, err := token.FromRawKey(raw, &cfg)
