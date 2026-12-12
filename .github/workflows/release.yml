@@ -40,5 +40,9 @@ jobs:
                   platforms: linux/amd64,linux/arm64
                   tags: ${{ steps.docker-metadata.outputs.tags }}
                   labels: ${{ steps.docker-metadata.outputs.labels }}
-                  cache-from: type=gha,scope=$GITHUB_REF_NAME-app
-                  cache-to: type=gha,scope=$GITHUB_REF_NAME-app,mode=max
+                  # Reuse the test job's amd64 cache; write a separate scope to keep the multi-platform index.
+                  cache-from: |
+                      type=gha,scope=release
+                      type=gha,scope=app
+                  cache-to: |
+                      type=gha,scope=release,mode=max
