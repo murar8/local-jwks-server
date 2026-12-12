@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/lestrrat-go/jwx/v4/jwt"
+
 	"github.com/murar8/local-jwks-server/internal/config"
 )
 

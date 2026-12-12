@@ -9,29 +9,35 @@ import (
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwt"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/handler"
 	"github.com/murar8/local-jwks-server/internal/token"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func makeTokenService(t *testing.T) *token.Service {
 	t.Helper()
+
 	cfg := config.JWK{Alg: jwa.RS256()}
 	raw, err := token.GeneratePrivateKey(cfg.Alg, 2048)
 	require.NoError(t, err)
 	ts, err := token.FromRawKey(raw, &cfg)
 	require.NoError(t, err)
+
 	return ts
 }
 
 func sign(t *testing.T, ts *token.Service, contentType, body string) *httptest.ResponseRecorder {
 	t.Helper()
+
 	req := httptest.NewRequest(http.MethodPost, "/jwt/sign", strings.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
+
 	w := httptest.NewRecorder()
 	handler.New(ts).HandleSign(w, req)
+
 	return w
 }
 
@@ -79,6 +85,7 @@ func TestHandleSign(t *testing.T) {
 		parsed, err := jwt.ParseString(data.Jwt, jwt.WithKeySet(ts.KeySet()))
 
 		require.NoError(t, err)
+
 		sub, _ := parsed.Subject()
 		assert.Equal(t, "john_doe", sub)
 
@@ -141,6 +148,7 @@ func TestHandleSign(t *testing.T) {
 
 		req := httptest.NewRequest(http.MethodPost, "/jwt/sign", strings.NewReader(`{"sub": "john_doe"}`))
 		req.Header.Set("Content-Type", "application/json")
+
 		w := httptest.NewRecorder()
 		req.Body = http.MaxBytesReader(w, req.Body, 4)
 		handler.New(ts).HandleSign(w, req)

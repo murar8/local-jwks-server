@@ -9,9 +9,10 @@ import (
 	"testing"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
-	"github.com/murar8/local-jwks-server/internal/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/murar8/local-jwks-server/internal/token"
 )
 
 const rsa512TestKey = `
@@ -104,6 +105,7 @@ func TestParseKey(t *testing.T) {
 
 			key, err := token.ParsePrivateKey([]byte(tt.raw), tt.alg)
 			require.NoError(t, err)
+
 			ecdsaKey, ok := key.(*ecdsa.PrivateKey)
 			require.True(t, ok)
 			assert.Equal(t, tt.curve, ecdsaKey.Curve)

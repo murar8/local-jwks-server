@@ -10,18 +10,21 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/lestrrat-go/jwx/v4/jws"
 	"github.com/lestrrat-go/jwx/v4/jwt"
-	"github.com/murar8/local-jwks-server/internal/config"
-	"github.com/murar8/local-jwks-server/internal/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/murar8/local-jwks-server/internal/config"
+	"github.com/murar8/local-jwks-server/internal/token"
 )
 
 func newService(t *testing.T, cfg *config.JWK) (*rsa.PrivateKey, *token.Service) {
 	t.Helper()
+
 	raw, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 	ts, err := token.FromRawKey(raw, cfg)
 	require.NoError(t, err)
+
 	return raw, ts
 }
 

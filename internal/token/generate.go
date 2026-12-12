@@ -15,7 +15,7 @@ func GeneratePrivateKey(alg jwa.SignatureAlgorithm, keySize int) (crypto.Signer,
 	if isRSA(alg) {
 		key, err := rsa.GenerateKey(rand.Reader, keySize)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to generate RSA key: %w", err)
 		}
 
 		return key, nil
@@ -28,7 +28,7 @@ func GeneratePrivateKey(alg jwa.SignatureAlgorithm, keySize int) (crypto.Signer,
 
 	key, err := ecdsa.GenerateKey(curve, rand.Reader)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to generate ECDSA key: %w", err)
 	}
 
 	return key, nil
