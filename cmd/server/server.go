@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto"
 	"errors"
 	"io/fs"
@@ -18,10 +19,12 @@ import (
 	"github.com/murar8/local-jwks-server/internal/token"
 )
 
+// createPrivateKey generates a random key if the default key file is missing.
 func createPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
-	keyFile, err := os.ReadFile(cfg.KeyFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		log.Println("key file not found, generating a random key")
+	path := cmp.Or(cfg.KeyFile, config.DefaultKeyFile)
+	keyFile, err := os.ReadFile(path)
+	if cfg.KeyFile == "" && errors.Is(err, fs.ErrNotExist) {
+		log.Printf("%s not found, generating a random key", path)
 		return token.GeneratePrivateKey(cfg.Alg, cfg.RsaKeySize)
 	}
 
@@ -29,7 +32,7 @@ func createPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 		return nil, err
 	}
 
-	log.Printf("using key from %s", cfg.KeyFile)
+	log.Printf("using key from %s", path)
 
 	return token.ParsePrivateKey(keyFile, cfg.Alg)
 }
