@@ -2,10 +2,14 @@ package token
 
 import (
 	"crypto/elliptic"
+	"errors"
 	"slices"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
 )
+
+// ErrUnsupportedAlgorithm is returned when the algorithm is neither RSA nor ECDSA.
+var ErrUnsupportedAlgorithm = errors.New("unsupported algorithm")
 
 func isRSA(alg jwa.SignatureAlgorithm) bool {
 	return slices.Contains([]jwa.SignatureAlgorithm{
