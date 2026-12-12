@@ -58,9 +58,9 @@ curl http://localhost:8080/.well-known/jwks.json
         {
             "alg": "RS256",
             "e": "AQAB",
-            "kid": "IEff3BluQ9g1FfhnXfnemjW_7nfUBwV-eZdoXPdUjeg",
+            "kid": "HKciOfRSmWOWz1ryBFw3aBJWRY909fuFVBoftNTksKM",
             "kty": "RSA",
-            "n": "v2quwe3LT7bdgtbk0VThV-XUcs0qEeyYqz_CzfHDQLICf7wv-mAyOm3P6QFxKRF35n0Qx5iPjliiw6cOXpMVYHONI_IcTeGunhqx2OTQhNgPOmQytPtaiIRlG5Gu8-y79Gy4rDqt2OSxOAoBMvxlJcBM9wKy8wbeyW8Gkdtpu_fIvJZlgygazzKOQ4gI8roPpxOj5hjupsGjlYWsdAiPUAZxru0aOeBIl2b9qVxTyWLysGkf5XSR03jS3dMD3x1D10uOpAJYqTIw0FXTJTtTf5klAxaD1RNRgqovAd1TOtB-WEwgLH8dkZTC1z7jdccYK1XuRLSFE8YBcJA3gsvIGw",
+            "n": "wmV9OpuqD2HpOF3Y_eTNy6CasxcZT4gTn5ZUSFgmiTfEpQKaKJYAkhjMMLZfecsoZlSbU6ichG-0xnj1Qvf8coQ60b4kZYlJQiEZLDw0vGU3vb42J9Tj8nV6LjWpn634IyovYXFR7LUR6BGZZYyeZiqxVqfLxvq4D_5i-wwmvCBWV1xgsR6mQER6ommviNzcBC_rxHQ14BdVonAfgbczHN5e6Cw7-AZrSjE6ALrLxT-N9j-w_BLH0hOVbf30DclWNfsESdS9lPSvp5GgihwSIsnCLX8GB8ZhIyMWsQpSEZ8_UXqF4SK8JLyzs5A6UccJwn9OZFV49VcurhLi-lsxhQ",
             "use": "sig"
         }
     ]
@@ -79,7 +79,7 @@ curl -X POST -H "Content-Type: application/json" -d '{ "sub": "lnzmrr@gmail.com"
 
 ```json
 {
-    "jwt": "eyJhbGciOiJSUzI1NiIsImtpZCI6IklFZmYzQmx1UTlnMUZmaG5YZm5lbWpXXzduZlVCd1YtZVpkb1hQZFVqZWciLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiJsbnptcnJAZ21haWwuY29tIn0.A0PO4Qbf4AeDMrboOX3rUK17Un3SEIqT10T6Ejky4Y_LxmQMpV8R75wLX52EI67KenLIScncysh5gWkPiXFm3y6XMp3y9HFgWykDuR7pJJ-zbdbqRQ5qxOgms7rKw2y4hjpncyQuoL3z7Gm2GhqSmLXrrARB3J2DnDZdXWlDIMxDA-buLP8Ift06PuIAb8s1qozcouHLNOUNBYyzwPeRiQ4QtUAwl5ewFwAyTlssLMwDvlV3lWMPTWY5bfpfUeYah8zVY7gD_lM5Vi2mPCL89PImSIjH10yRrckNXnDa8Paqp5DuEL8mJ0KBpUF0FRTEdBoO3LPs1OwAkRdzavZ7lQ"
+    "jwt": "eyJhbGciOiJSUzI1NiIsImtpZCI6IkhLY2lPZlJTbVdPV3oxcnlCRnczYUJKV1JZOTA5ZnVGVkJvZnROVGtzS00iLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiJsbnptcnJAZ21haWwuY29tIn0.AgbIIoq9tM1HiLz4DTYbXceqJCLfxRjtwqxkmYM-RdAprL15BcHXwJOxXGHENSrASJ_JmFH2_mXajK_WVITNzuY3K2kbMJNAyL-L20uhggIjZlyBLXGjnM1K48nEK24LZj-_ru0tB3R5xxWM44Go_mbnQKNZfBkYVDgIn7BwD3ld0sf5-aBNBB9cnTbbY67nRiHuDSmYNIJeqUx22YEayMTW3YT756vcWHTJDnaVt1WEwg2ptZrJy7gaIle8e9eKeU1t69GC9vFGkIe7se2iAU-d9xjZx8HG6gExsFR3cFTj63htMkrdqjTPVD1cur6aQ1ZjI2sunjqGdIh8-DlMWQ"
 }
 ```
 
