@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -42,10 +43,21 @@ func parseSignatureAlgorithm(v string) (any, error) {
 	return alg, nil
 }
 
+// jwx skips validation when given a KeyOperationList directly.
+func parseKeyOperationList(v string) (any, error) {
+	var ops jwk.KeyOperationList
+	if err := ops.Accept(strings.Split(v, ",")); err != nil {
+		return nil, fmt.Errorf("failed to parse key operations: %w", err)
+	}
+
+	return ops, nil
+}
+
 func New() (*Config, error) {
 	cfg, err := env.ParseAsWithOptions[Config](env.Options{
 		FuncMap: map[reflect.Type]env.ParserFunc{
 			reflect.TypeFor[jwa.SignatureAlgorithm](): parseSignatureAlgorithm,
+			reflect.TypeFor[jwk.KeyOperationList]():   parseKeyOperationList,
 		},
 	})
 	if err != nil {
