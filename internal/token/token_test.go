@@ -16,13 +16,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func newService(t *testing.T, cfg *config.JWK) (*rsa.PrivateKey, *token.Service) {
+	t.Helper()
+	raw, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	ts, err := token.FromRawKey(raw, cfg)
+	require.NoError(t, err)
+	return raw, ts
+}
+
 func TestFromRawKey(t *testing.T) {
 	t.Parallel()
 
 	t.Run("creates a new token service", func(t *testing.T) {
 		t.Parallel()
 
-		key, _ := rsa.GenerateKey(rand.Reader, 2048)
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		require.NoError(t, err)
+
 		ts, err := token.FromRawKey(key, &config.JWK{Alg: jwa.RS256()})
 
 		require.NoError(t, err)
@@ -36,16 +47,16 @@ func TestKeySet(t *testing.T) {
 	t.Run("returns a JWK key set", func(t *testing.T) {
 		t.Parallel()
 
-		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
 		cfg := &config.JWK{Alg: jwa.RS256(), KeyOps: []jwk.KeyOperation{"sign", "verify"}}
-		ts, _ := token.FromRawKey(raw, cfg)
+		_, ts := newService(t, cfg)
 		set := ts.KeySet()
 
 		assert.Equal(t, 1, set.Len())
 
-		key, _ := set.Key(0)
+		key, ok := set.Key(0)
+		require.True(t, ok)
 
-		_, ok := key.KeyID()
+		_, ok = key.KeyID()
 		assert.True(t, ok)
 
 		use, _ := key.KeyUsage()
@@ -65,9 +76,9 @@ func TestKeySet(t *testing.T) {
 	t.Run("omits key_ops when not configured", func(t *testing.T) {
 		t.Parallel()
 
-		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
-		ts, _ := token.FromRawKey(raw, &config.JWK{Alg: jwa.RS256()})
-		key, _ := ts.KeySet().Key(0)
+		_, ts := newService(t, &config.JWK{Alg: jwa.RS256()})
+		key, ok := ts.KeySet().Key(0)
+		require.True(t, ok)
 
 		assert.False(t, key.Has(jwk.KeyOpsKey))
 	})
@@ -79,13 +90,15 @@ func TestSignToken(t *testing.T) {
 	t.Run("returns a signed JWT token", func(t *testing.T) {
 		t.Parallel()
 
-		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
 		cfg := &config.JWK{Alg: jwa.RS256()}
-		ts, _ := token.FromRawKey(raw, cfg)
-		payload, _ := jwt.NewBuilder().Subject("john-doe").Claim("name", "John Doe").Build()
-		token, err := ts.SignToken(payload)
-		decoded, _ := jwt.Parse(token, jwt.WithKey(cfg.Alg, raw))
+		raw, ts := newService(t, cfg)
+		payload, err := jwt.NewBuilder().Subject("john-doe").Claim("name", "John Doe").Build()
+		require.NoError(t, err)
 
+		token, err := ts.SignToken(payload)
+		require.NoError(t, err)
+
+		decoded, err := jwt.Parse(token, jwt.WithKey(cfg.Alg, raw))
 		require.NoError(t, err)
 
 		sub, _ := decoded.Subject()
@@ -99,11 +112,9 @@ func TestSignToken(t *testing.T) {
 	t.Run("flattens audience when enabled", func(t *testing.T) {
 		t.Parallel()
 
-		raw, _ := rsa.GenerateKey(rand.Reader, 2048)
-		cfg := &config.JWK{Alg: jwa.RS256(), FlattenAudience: true}
-		ts, _ := token.FromRawKey(raw, cfg)
-
-		payload, _ := jwt.NewBuilder().Audience([]string{"single-audience"}).Build()
+		_, ts := newService(t, &config.JWK{Alg: jwa.RS256(), FlattenAudience: true})
+		payload, err := jwt.NewBuilder().Audience([]string{"single-audience"}).Build()
+		require.NoError(t, err)
 
 		tokenBytes, err := ts.SignToken(payload)
 		require.NoError(t, err)
