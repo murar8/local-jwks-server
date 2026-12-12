@@ -26,14 +26,6 @@ func makeTokenService(t *testing.T) *token.Service {
 	return ts
 }
 
-func makeHandleJWKSRequest(ts *token.Service) *http.Response {
-	req := httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil)
-	w := httptest.NewRecorder()
-	h := handler.New(ts)
-	h.HandleJWKS(w, req)
-	return w.Result()
-}
-
 func sign(t *testing.T, ts *token.Service, contentType, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/jwt/sign", strings.NewReader(body))
@@ -49,8 +41,9 @@ func TestHandleJWKS(t *testing.T) {
 	t.Run("serializes the supplied JWK set", func(t *testing.T) {
 		t.Parallel()
 
-		ts := makeTokenService(t)
-		res := makeHandleJWKSRequest(ts)
+		req := httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil)
+		w := httptest.NewRecorder()
+		handler.New(makeTokenService(t)).HandleJWKS(w, req)
 
 		var data struct {
 			Keys []struct {
@@ -59,11 +52,9 @@ func TestHandleJWKS(t *testing.T) {
 				Alg string `json:"alg"`
 			} `json:"keys"`
 		}
-		err := json.NewDecoder(res.Body).Decode(&data)
-		res.Body.Close()
-
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusOK, res.StatusCode)
+		require.NoError(t, json.NewDecoder(w.Body).Decode(&data))
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 		require.Len(t, data.Keys, 1)
 		assert.Equal(t, "sig", data.Keys[0].Use)
 		assert.Equal(t, "RSA", data.Keys[0].Kty)

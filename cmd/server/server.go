@@ -12,7 +12,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/go-chi/render"
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/handler"
 	"github.com/murar8/local-jwks-server/internal/token"
@@ -42,11 +41,11 @@ const maxBodySize = 1 << 20
 func createRouter() *chi.Mux {
 	router := chi.NewRouter()
 
-	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
-		handler.RenderError(w, r, http.StatusNotFound, "not found")
+	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		handler.WriteError(w, http.StatusNotFound, "not found")
 	})
-	router.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
-		handler.RenderError(w, r, http.StatusMethodNotAllowed, "method not allowed")
+	router.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		handler.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
 	})
 
 	router.Use(middleware.RequestSize(maxBodySize))
@@ -54,7 +53,6 @@ func createRouter() *chi.Mux {
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Logger)
 	router.Use(middleware.Recoverer)
-	router.Use(render.SetContentType(render.ContentTypeJSON))
 
 	return router
 }
