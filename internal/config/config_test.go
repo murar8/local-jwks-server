@@ -21,7 +21,7 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, uint16(8080), cfg.Server.Port)
 		assert.Equal(t, 30*time.Second, cfg.Server.HTTPReqTimeout)
 		assert.Equal(t, jwa.RS256(), cfg.JWK.Alg)
-		assert.Equal(t, "/etc/local-jwks-server/key.pem", cfg.JWK.KeyFile)
+		assert.Empty(t, cfg.JWK.KeyFile)
 		assert.Empty(t, cfg.JWK.KeyOps)
 		assert.Equal(t, 2048, cfg.JWK.RsaKeySize)
 		assert.False(t, cfg.JWK.FlattenAudience)

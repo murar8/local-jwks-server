@@ -11,10 +11,13 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwk"
 )
 
+// DefaultKeyFile is read when JWK_KEY_FILE is unset.
+const DefaultKeyFile = "/etc/local-jwks-server/key.pem"
+
 type JWK struct {
 	Alg             jwa.SignatureAlgorithm `env:"ALG,notEmpty"     envDefault:"RS256"`
 	RsaKeySize      int                    `env:"RSA_KEY_SIZE"     envDefault:"2048"`
-	KeyFile         string                 `env:"KEY_FILE"         envDefault:"/etc/local-jwks-server/key.pem"`
+	KeyFile         string                 `env:"KEY_FILE"`
 	KeyOps          jwk.KeyOperationList   `env:"KEY_OPS"`
 	FlattenAudience bool                   `env:"FLATTEN_AUDIENCE"`
 }
