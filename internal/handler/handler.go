@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 
 	"github.com/go-chi/render"
@@ -22,8 +23,14 @@ func (h *Handler) HandleJWKS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) HandleSign(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		RenderError(w, r, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	t := jwt.New()
-	if err := json.NewDecoder(r.Body).Decode(t); err != nil {
+	if err = json.Unmarshal(body, t); err != nil {
 		RenderError(w, r, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
