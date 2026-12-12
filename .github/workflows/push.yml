@@ -7,6 +7,9 @@ on:
         tags:
             - v[0-9]+.[0-9]+.[0-9]+
 
+permissions:
+    contents: read
+
 jobs:
     lint:
         uses: ./.github/workflows/lint.yml
@@ -22,4 +25,5 @@ jobs:
             - lint
             - test
         permissions:
+            contents: read
             packages: write
