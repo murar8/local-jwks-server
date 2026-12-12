@@ -63,6 +63,13 @@ func TestNew(t *testing.T) {
 		assert.ErrorContains(t, err, "out of range")
 	})
 
+	t.Run("trims whitespace around key operations", func(t *testing.T) {
+		t.Setenv("JWK_KEY_OPS", " sign , verify ")
+		cfg, err := config.New()
+		require.NoError(t, err)
+		assert.Equal(t, jwk.KeyOperationList{"sign", "verify"}, cfg.JWK.KeyOps)
+	})
+
 	t.Run("returns an error if a key operation is unknown", func(t *testing.T) {
 		t.Setenv("JWK_KEY_OPS", "sign,bogus")
 		cfg, err := config.New()
