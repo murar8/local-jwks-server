@@ -34,6 +34,9 @@ func createPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 	return token.ParsePrivateKey(keyFile, cfg.Alg)
 }
 
+// maxBodySize exceeds any JWT payload usable in an HTTP header.
+const maxBodySize = 1 << 20
+
 func createRouter() *chi.Mux {
 	router := chi.NewRouter()
 
@@ -45,6 +48,7 @@ func createRouter() *chi.Mux {
 	})
 
 	router.Use(middleware.AllowContentType("application/json"))
+	router.Use(middleware.RequestSize(maxBodySize))
 	router.Use(middleware.Heartbeat("/health"))
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Logger)
@@ -83,9 +87,10 @@ func main() {
 	log.Printf("listening on %s", addr)
 
 	server := &http.Server{
-		Addr:              addr,
-		Handler:           router,
-		ReadHeaderTimeout: cfg.Server.HTTPReqTimeout,
+		Addr:         addr,
+		Handler:      router,
+		ReadTimeout:  cfg.Server.HTTPReqTimeout,
+		WriteTimeout: cfg.Server.HTTPReqTimeout,
 	}
 
 	if err = server.ListenAndServe(); err != nil {
