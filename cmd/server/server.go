@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io/fs"
 	"log"
-	"net"
 	"net/http"
 	"os"
 
@@ -85,7 +84,7 @@ func main() {
 	router.Get("/.well-known/jwks.json", handlers.HandleJWKS)
 	router.Post("/jwt/sign", handlers.HandleSign)
 
-	addr := (&net.TCPAddr{IP: cfg.Server.Addr, Port: int(cfg.Server.Port)}).String()
+	addr := cfg.Server.HostPort()
 	log.Printf("listening on %s", addr)
 
 	server := &http.Server{
