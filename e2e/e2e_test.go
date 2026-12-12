@@ -1,6 +1,6 @@
 //go:build e2e
 
-package e2e
+package e2e_test
 
 import (
 	"encoding/json"
@@ -17,6 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const timeout = 5 * time.Second
+
 func endpoint(t *testing.T, path string) string {
 	t.Helper()
 	u, err := url.JoinPath(os.Getenv("API_URL"), path)
@@ -25,13 +27,15 @@ func endpoint(t *testing.T, path string) string {
 }
 
 func TestHandlers(t *testing.T) {
+	client := &http.Client{Timeout: timeout}
+
 	var token string
 	var keySet jwk.Set
 
 	t.Run("returns a signed JWT", func(t *testing.T) {
 		body := `{"sub": "john.doe"}`
 
-		res, err := http.Post(endpoint(t, "/jwt/sign"), "application/json", strings.NewReader(body))
+		res, err := client.Post(endpoint(t, "/jwt/sign"), "application/json", strings.NewReader(body))
 
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, res.StatusCode)
@@ -46,7 +50,6 @@ func TestHandlers(t *testing.T) {
 	})
 
 	t.Run("the server exposes a valid JWKS endpoint", func(t *testing.T) {
-		client := http.Client{Timeout: 5 * time.Second}
 		res, err := client.Get(endpoint(t, "/.well-known/jwks.json"))
 		require.NoError(t, err)
 		defer res.Body.Close()
@@ -67,8 +70,10 @@ func TestHandlers(t *testing.T) {
 }
 
 func TestHealth(t *testing.T) {
+	client := &http.Client{Timeout: timeout}
+
 	t.Run("the server exposes a health endpoint", func(t *testing.T) {
-		res, err := http.Get(endpoint(t, "/health"))
+		res, err := client.Get(endpoint(t, "/health"))
 		require.NoError(t, err)
 		res.Body.Close()
 
