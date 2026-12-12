@@ -50,8 +50,13 @@ func parseSignatureAlgorithm(v string) (any, error) {
 
 // jwx skips validation when given a KeyOperationList directly.
 func parseKeyOperationList(v string) (any, error) {
+	items := strings.Split(v, ",")
+	for i := range items {
+		items[i] = strings.TrimSpace(items[i])
+	}
+
 	var ops jwk.KeyOperationList
-	if err := ops.Accept(strings.Split(v, ",")); err != nil {
+	if err := ops.Accept(items); err != nil {
 		return nil, fmt.Errorf("failed to parse key operations: %w", err)
 	}
 
