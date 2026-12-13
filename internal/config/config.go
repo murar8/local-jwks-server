@@ -21,9 +21,9 @@ var errUnknownSignatureAlgorithm = errors.New("unknown signature algorithm")
 
 type JWK struct {
 	Alg             jwa.SignatureAlgorithm `env:"ALG,notEmpty"     envDefault:"RS256"`
-	RsaKeySize      int                    `env:"RSA_KEY_SIZE"     envDefault:"2048"`
+	RSAKeySize      int                    `env:"RSA_KEY_SIZE"     envDefault:"2048"`
 	KeyFile         string                 `env:"KEY_FILE"`
-	KeyOps          jwk.KeyOperationList   `env:"KEY_OPS"`
+	KeyOps          []jwk.KeyOperation     `env:"KEY_OPS"`
 	FlattenAudience bool                   `env:"FLATTEN_AUDIENCE"`
 }
 
@@ -51,16 +51,13 @@ func parseSignatureAlgorithm(v string) (any, error) {
 	return alg, nil
 }
 
-// jwx skips validation when given a KeyOperationList directly.
-func parseKeyOperationList(v string) (any, error) {
+// parseKeyOperations splits on commas and trims whitespace; the token service validates the values.
+func parseKeyOperations(v string) (any, error) {
 	items := strings.Split(v, ",")
-	for i := range items {
-		items[i] = strings.TrimSpace(items[i])
-	}
 
-	var ops jwk.KeyOperationList
-	if err := ops.Accept(items); err != nil {
-		return nil, fmt.Errorf("failed to parse key operations: %w", err)
+	ops := make([]jwk.KeyOperation, len(items))
+	for i, item := range items {
+		ops[i] = jwk.KeyOperation(strings.TrimSpace(item))
 	}
 
 	return ops, nil
@@ -70,7 +67,7 @@ func New() (*Config, error) {
 	cfg, err := env.ParseAsWithOptions[Config](env.Options{
 		FuncMap: map[reflect.Type]env.ParserFunc{
 			reflect.TypeFor[jwa.SignatureAlgorithm](): parseSignatureAlgorithm,
-			reflect.TypeFor[jwk.KeyOperationList]():   parseKeyOperationList,
+			reflect.TypeFor[[]jwk.KeyOperation]():     parseKeyOperations,
 		},
 	})
 	if err != nil {

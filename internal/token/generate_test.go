@@ -21,17 +21,27 @@ func rsaAlgs() []jwa.SignatureAlgorithm {
 	}
 }
 
-func TestGenerateRawKey(t *testing.T) {
+func TestFromRandomKey(t *testing.T) {
 	t.Parallel()
 
-	for _, alg := range rsaAlgs() {
-		t.Run(fmt.Sprintf("generates a %s key", alg), func(t *testing.T) {
-			t.Parallel()
+	// jwx v4 rejects keys under 2048 bits by default, crypto/rsa accepts them.
+	for bits, algs := range map[int][]jwa.SignatureAlgorithm{
+		1024: {jwa.RS256()},
+		2047: {jwa.RS256()},
+		2048: rsaAlgs(),
+	} {
+		for _, alg := range algs {
+			t.Run(fmt.Sprintf("generates a %d-bit %s key", bits, alg), func(t *testing.T) {
+				t.Parallel()
 
-			key, err := token.GeneratePrivateKey(alg, 2048)
-			require.NoError(t, err)
-			assert.IsType(t, &rsa.PrivateKey{}, key)
-		})
+				ts, err := token.FromRandomKey(token.Options{Alg: alg}, token.KeyGenOptions{RSABits: bits})
+				require.NoError(t, err)
+
+				key, ok := publicKey(t, ts).(*rsa.PublicKey)
+				require.True(t, ok)
+				assert.Equal(t, bits, key.N.BitLen())
+			})
+		}
 	}
 
 	for alg, curve := range map[jwa.SignatureAlgorithm]elliptic.Curve{
@@ -42,21 +52,39 @@ func TestGenerateRawKey(t *testing.T) {
 		t.Run(fmt.Sprintf("generates a %s key", alg), func(t *testing.T) {
 			t.Parallel()
 
-			key, err := token.GeneratePrivateKey(alg, 2048)
+			ts, err := token.FromRandomKey(token.Options{Alg: alg}, token.KeyGenOptions{})
 			require.NoError(t, err)
 
-			ecdsaKey, ok := key.(*ecdsa.PrivateKey)
+			key, ok := publicKey(t, ts).(*ecdsa.PublicKey)
 			require.True(t, ok)
-			assert.Equal(t, curve, ecdsaKey.Curve)
+			assert.Equal(t, curve, key.Curve)
 		})
 	}
 
-	t.Run("returns an error for unsupported algorithms", func(t *testing.T) {
+	// PS512 needs a 1034-bit modulus.
+	t.Run("returns an error for RSA keys too small for the algorithm", func(t *testing.T) {
 		t.Parallel()
 
-		key, err := token.GeneratePrivateKey(jwa.HS256(), 2048)
-		assert.Nil(t, key)
-		require.ErrorIs(t, err, token.ErrUnsupportedAlgorithm)
-		assert.EqualError(t, err, "unsupported algorithm: HS256")
+		ts, err := token.FromRandomKey(token.Options{Alg: jwa.PS512()}, token.KeyGenOptions{RSABits: 1024})
+		assert.Nil(t, ts)
+		require.ErrorIs(t, err, token.ErrUnusableKey)
 	})
+
+	t.Run("returns an error for insecure RSA key sizes", func(t *testing.T) {
+		t.Parallel()
+
+		ts, err := token.FromRandomKey(token.Options{Alg: jwa.RS256()}, token.KeyGenOptions{RSABits: 512})
+		assert.Nil(t, ts)
+		require.ErrorContains(t, err, "failed to generate RSA key")
+	})
+
+	for _, alg := range []jwa.SignatureAlgorithm{jwa.HS256(), {}} {
+		t.Run(fmt.Sprintf("returns an error for unsupported algorithm %q", alg), func(t *testing.T) {
+			t.Parallel()
+
+			ts, err := token.FromRandomKey(token.Options{Alg: alg}, token.KeyGenOptions{RSABits: 2048})
+			assert.Nil(t, ts)
+			require.ErrorIs(t, err, token.ErrUnsupportedAlgorithm)
+		})
+	}
 }

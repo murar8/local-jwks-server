@@ -13,6 +13,25 @@ import (
 	"github.com/murar8/local-jwks-server/internal/config"
 )
 
+func TestHostPort(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		addr net.IP
+		want string
+	}{
+		{"joins an IPv4 address and port", net.IPv4(127, 0, 0, 1), "127.0.0.1:8080"},
+		{"brackets an IPv6 address", net.IPv6loopback, "[::1]:8080"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, config.Server{Addr: tt.addr, Port: 8080}.HostPort())
+		})
+	}
+}
+
 //nolint:paralleltest // Test is not parallelizable due to the use of environment variables.
 func TestNew(t *testing.T) {
 	t.Run("creates a new config using default values", func(t *testing.T) {
@@ -24,7 +43,7 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, jwa.RS256(), cfg.JWK.Alg)
 		assert.Empty(t, cfg.JWK.KeyFile)
 		assert.Empty(t, cfg.JWK.KeyOps)
-		assert.Equal(t, 2048, cfg.JWK.RsaKeySize)
+		assert.Equal(t, 2048, cfg.JWK.RSAKeySize)
 		assert.False(t, cfg.JWK.FlattenAudience)
 	})
 
@@ -45,8 +64,8 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, 60*time.Second, cfg.Server.HTTPReqTimeout)
 		assert.Equal(t, jwa.RS512(), cfg.JWK.Alg)
 		assert.Equal(t, "/tmp/jwks-private-key", cfg.JWK.KeyFile)
-		assert.Equal(t, 4096, cfg.JWK.RsaKeySize)
-		assert.Equal(t, jwk.KeyOperationList{"sign", "verify"}, cfg.JWK.KeyOps)
+		assert.Equal(t, 4096, cfg.JWK.RSAKeySize)
+		assert.Equal(t, []jwk.KeyOperation{"sign", "verify"}, cfg.JWK.KeyOps)
 		assert.True(t, cfg.JWK.FlattenAudience)
 	})
 
@@ -71,15 +90,7 @@ func TestNew(t *testing.T) {
 
 		cfg, err := config.New()
 		require.NoError(t, err)
-		assert.Equal(t, jwk.KeyOperationList{"sign", "verify"}, cfg.JWK.KeyOps)
-	})
-
-	t.Run("returns an error if a key operation is unknown", func(t *testing.T) {
-		t.Setenv("JWK_KEY_OPS", "sign,bogus")
-
-		cfg, err := config.New()
-		assert.Nil(t, cfg)
-		assert.ErrorContains(t, err, "invalid keyoperation bogus")
+		assert.Equal(t, []jwk.KeyOperation{"sign", "verify"}, cfg.JWK.KeyOps)
 	})
 
 	t.Run("returns an error if the algorithm is unknown", func(t *testing.T) {

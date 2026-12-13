@@ -7,26 +7,27 @@ import (
 	"mime"
 	"net/http"
 
+	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/lestrrat-go/jwx/v4/jwt"
-
-	"github.com/murar8/local-jwks-server/internal/token"
 )
 
-type Handler struct {
-	tokenService *token.Service
+// TokenService signs tokens and publishes the key set that verifies them.
+type TokenService interface {
+	KeySet() jwk.Set
+	SignToken(t jwt.Token) ([]byte, error)
 }
 
-func New(tokenService *token.Service) *Handler {
-	return &Handler{tokenService}
+type handlers struct {
+	tokenService TokenService
 }
 
-func (h *Handler) HandleJWKS(w http.ResponseWriter, _ *http.Request) {
+func (h *handlers) handleJWKS(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.tokenService.KeySet())
 }
 
-func (h *Handler) HandleSign(w http.ResponseWriter, r *http.Request) {
+func (h *handlers) handleSign(w http.ResponseWriter, r *http.Request) {
 	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
-		WriteError(w, http.StatusUnsupportedMediaType, "content type must be application/json")
+		writeError(w, http.StatusUnsupportedMediaType, "content type must be application/json")
 		return
 	}
 
@@ -37,7 +38,7 @@ func (h *Handler) HandleSign(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusRequestEntityTooLarge
 		}
 
-		WriteError(w, status, err.Error())
+		writeError(w, status, err.Error())
 
 		return
 	}
@@ -49,16 +50,16 @@ func (h *Handler) HandleSign(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusBadRequest
 		}
 
-		WriteError(w, status, err.Error())
+		writeError(w, status, err.Error())
 
 		return
 	}
 
 	signed, err := h.tokenService.SignToken(t)
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	writeJSON(w, http.StatusOK, &HandleSignResponse{Jwt: string(signed)})
+	writeJSON(w, http.StatusOK, &signResponse{Jwt: string(signed)})
 }

@@ -2,104 +2,96 @@ package handler_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/handler"
-	"github.com/murar8/local-jwks-server/internal/token"
 )
 
-func makeTokenService(t *testing.T) *token.Service {
-	t.Helper()
+var errSigningFailed = errors.New("signing failed")
 
-	cfg := config.JWK{Alg: jwa.RS256()}
-	raw, err := token.GeneratePrivateKey(cfg.Alg, 2048)
-	require.NoError(t, err)
-	ts, err := token.FromRawKey(raw, &cfg)
-	require.NoError(t, err)
-
-	return ts
+type stubTokenService struct {
+	set    jwk.Set
+	signed []byte
+	err    error
+	got    jwt.Token
 }
 
-func sign(t *testing.T, ts *token.Service, contentType, body string) *httptest.ResponseRecorder {
-	t.Helper()
+func (s *stubTokenService) KeySet() jwk.Set { return s.set }
 
-	req := httptest.NewRequest(http.MethodPost, "/jwt/sign", strings.NewReader(body))
-	req.Header.Set("Content-Type", contentType)
+func (s *stubTokenService) SignToken(t jwt.Token) ([]byte, error) {
+	s.got = t
 
+	return s.signed, s.err
+}
+
+func serve(ts handler.TokenService, req *http.Request) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	handler.New(ts).HandleSign(w, req)
+	handler.NewRouter(ts).ServeHTTP(w, req)
 
 	return w
 }
 
-func TestHandleJWKS(t *testing.T) {
+func sign(ts handler.TokenService, contentType, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/jwt/sign", strings.NewReader(body))
+	req.Header.Set("Content-Type", contentType)
+
+	return serve(ts, req)
+}
+
+func TestJWKS(t *testing.T) {
 	t.Parallel()
 
 	t.Run("serializes the supplied JWK set", func(t *testing.T) {
 		t.Parallel()
 
-		req := httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil)
-		w := httptest.NewRecorder()
-		handler.New(makeTokenService(t)).HandleJWKS(w, req)
+		key, err := jwk.Import[jwk.Key]([]byte("secret"))
+		require.NoError(t, err)
 
-		var data struct {
-			Keys []struct {
-				Use string `json:"use"`
-				Kty string `json:"kty"`
-				Alg string `json:"alg"`
-			} `json:"keys"`
-		}
-		require.NoError(t, json.NewDecoder(w.Body).Decode(&data))
+		set := jwk.NewSet()
+		require.NoError(t, set.AddKey(key))
+
+		w := serve(&stubTokenService{set: set}, httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil))
+
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
-		require.Len(t, data.Keys, 1)
-		assert.Equal(t, "sig", data.Keys[0].Use)
-		assert.Equal(t, "RSA", data.Keys[0].Kty)
-		assert.Equal(t, "RS256", data.Keys[0].Alg)
+		assert.JSONEq(t, `{"keys": [{"kty": "oct", "k": "c2VjcmV0"}]}`, w.Body.String())
 	})
 }
 
-func TestHandleSign(t *testing.T) {
+func TestSign(t *testing.T) {
 	t.Parallel()
 
-	const unsupportedMediaTypeBody = `{"error": "content type must be application/json", "statusCode": 415}`
-
-	ts := makeTokenService(t)
-
-	t.Run("generates a signed jwt with the provided payload", func(t *testing.T) {
+	t.Run("signs the provided payload", func(t *testing.T) {
 		t.Parallel()
 
-		w := sign(t, ts, "application/json", `{"sub": "john_doe", "custom": "value"}`)
+		ts := &stubTokenService{signed: []byte("signed")}
+		w := sign(ts, "application/json", `{"sub": "john_doe", "custom": "value"}`)
 
-		var data handler.HandleSignResponse
-		require.NoError(t, json.NewDecoder(w.Body).Decode(&data))
 		assert.Equal(t, http.StatusOK, w.Code)
+		assert.JSONEq(t, `{"jwt": "signed"}`, w.Body.String())
 
-		parsed, err := jwt.ParseString(data.Jwt, jwt.WithKeySet(ts.KeySet()))
-
-		require.NoError(t, err)
-
-		sub, _ := parsed.Subject()
+		sub, _ := ts.got.Subject()
 		assert.Equal(t, "john_doe", sub)
 
-		custom, err := jwt.Get[string](parsed, "custom")
+		custom, err := jwt.Get[string](ts.got, "custom")
 		require.NoError(t, err)
 		assert.Equal(t, "value", custom)
 	})
 
 	for _, tt := range []struct {
 		name, contentType, body string
+		err                     error
 		wantStatus              int
-		wantBody                string
+		wantError               string
 	}{
 		{
 			name:        "returns unprocessable entity status if a claim is invalid",
@@ -140,51 +132,59 @@ func TestHandleSign(t *testing.T) {
 			name:       "returns unsupported media type status if the content type is missing",
 			body:       "{}",
 			wantStatus: http.StatusUnsupportedMediaType,
-			wantBody:   unsupportedMediaTypeBody,
+			wantError:  "content type must be application/json",
 		},
 		{
 			name:        "returns unsupported media type status if the content type is not JSON",
 			contentType: "text/plain",
 			body:        "{}",
 			wantStatus:  http.StatusUnsupportedMediaType,
-			wantBody:    unsupportedMediaTypeBody,
+			wantError:   "content type must be application/json",
+		},
+		{
+			name:        "returns unprocessable entity status if the payload is not an object",
+			contentType: "application/json",
+			body:        `"invalid"`,
+			wantStatus:  http.StatusUnprocessableEntity,
+		},
+		{
+			name:        "returns internal server error status if signing fails",
+			contentType: "application/json",
+			body:        "{}",
+			err:         errSigningFailed,
+			wantStatus:  http.StatusInternalServerError,
+			wantError:   "signing failed",
+		},
+		{
+			name:        "returns content too large status if the payload exceeds the size limit",
+			contentType: "application/json",
+			body:        strings.Repeat(" ", 2<<20), // Well above the router's 1 MiB request limit.
+			wantStatus:  http.StatusRequestEntityTooLarge,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			w := sign(t, ts, tt.contentType, tt.body)
+			w := sign(&stubTokenService{err: tt.err}, tt.contentType, tt.body)
 
 			assert.Equal(t, tt.wantStatus, w.Code)
 
-			if tt.wantBody != "" {
-				assert.JSONEq(t, tt.wantBody, w.Body.String())
+			if tt.wantStatus < http.StatusBadRequest {
+				return
+			}
+
+			var data struct {
+				Error      string `json:"error"`
+				StatusCode int    `json:"statusCode"`
+			}
+			require.NoError(t, json.NewDecoder(w.Body).Decode(&data))
+			assert.Equal(t, tt.wantStatus, data.StatusCode)
+
+			if tt.wantError != "" {
+				assert.Equal(t, tt.wantError, data.Error)
+			} else {
+				assert.NotEmpty(t, data.Error)
 			}
 		})
 	}
-
-	t.Run("returns content too large status if the payload exceeds the size limit", func(t *testing.T) {
-		t.Parallel()
-
-		req := httptest.NewRequest(http.MethodPost, "/jwt/sign", strings.NewReader(`{"sub": "john_doe"}`))
-		req.Header.Set("Content-Type", "application/json")
-
-		w := httptest.NewRecorder()
-		req.Body = http.MaxBytesReader(w, req.Body, 4)
-		handler.New(ts).HandleSign(w, req)
-
-		assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
-	})
-
-	t.Run("returns unprocessable entity status if the payload is not an object", func(t *testing.T) {
-		t.Parallel()
-
-		w := sign(t, ts, "application/json", `"invalid"`)
-
-		var data handler.ErrorResponse
-		require.NoError(t, json.NewDecoder(w.Body).Decode(&data))
-		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
-		assert.Equal(t, http.StatusUnprocessableEntity, data.StatusCode)
-		assert.NotEmpty(t, data.Error)
-	})
 }
