@@ -9,19 +9,19 @@ import (
 
 	"github.com/lestrrat-go/jwx/v4/jwt"
 
-	"github.com/murar8/local-jwks-server/internal/token"
+	"github.com/murar8/local-jwks-server/internal/signer"
 )
 
 type Handler struct {
-	tokenService *token.Service
+	signer *signer.Signer
 }
 
-func New(tokenService *token.Service) *Handler {
-	return &Handler{tokenService}
+func New(s *signer.Signer) *Handler {
+	return &Handler{s}
 }
 
 func (h *Handler) HandleJWKS(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, h.tokenService.KeySet())
+	writeJSON(w, http.StatusOK, h.signer.KeySet())
 }
 
 func (h *Handler) HandleSign(w http.ResponseWriter, r *http.Request) {
@@ -54,11 +54,11 @@ func (h *Handler) HandleSign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	signed, err := h.tokenService.SignToken(t)
+	signed, err := h.signer.Sign(t)
 	if err != nil {
 		WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	writeJSON(w, http.StatusOK, &HandleSignResponse{Jwt: string(signed)})
+	writeJSON(w, http.StatusOK, &HandleSignResponse{JWT: string(signed)})
 }

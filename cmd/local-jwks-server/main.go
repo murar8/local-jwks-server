@@ -15,7 +15,8 @@ import (
 
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/handler"
-	"github.com/murar8/local-jwks-server/internal/token"
+	"github.com/murar8/local-jwks-server/internal/keys"
+	"github.com/murar8/local-jwks-server/internal/signer"
 )
 
 // createPrivateKey generates a random key if the default key file is missing.
@@ -25,7 +26,7 @@ func createPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 	keyFile, err := os.ReadFile(path)
 	if cfg.KeyFile == "" && errors.Is(err, fs.ErrNotExist) {
 		log.Printf("%s not found, generating a random key", path)
-		return token.GeneratePrivateKey(cfg.Alg, cfg.RsaKeySize)
+		return keys.Generate(cfg.Alg, keys.GenerateOptions{RSAKeySize: cfg.RSAKeySize})
 	}
 
 	if err != nil {
@@ -34,7 +35,7 @@ func createPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 
 	log.Printf("using key from %s", path)
 
-	return token.ParsePrivateKey(keyFile, cfg.Alg)
+	return keys.Parse(keyFile, cfg.Alg)
 }
 
 // maxBodySize exceeds any JWT payload usable in an HTTP header.
@@ -60,10 +61,6 @@ func createRouter() *chi.Mux {
 }
 
 func main() {
-	if err := token.AllowLegacyRSAKeys(); err != nil {
-		log.Fatalf("failed to configure key policy: %s", err)
-	}
-
 	cfg, err := config.New()
 	if err != nil {
 		log.Fatalf("failed to initialize config: %s", err)
@@ -74,13 +71,17 @@ func main() {
 		log.Fatalf("failed to initialize private key: %s", err)
 	}
 
-	tokenService, err := token.FromRawKey(privateKey, &cfg.JWK)
+	s, err := signer.New(privateKey, signer.Options{
+		Alg:             cfg.JWK.Alg,
+		KeyOps:          cfg.JWK.KeyOps,
+		FlattenAudience: cfg.JWK.FlattenAudience,
+	})
 	if err != nil {
-		log.Fatalf("failed to initialize token service: %s", err)
+		log.Fatalf("failed to initialize signer: %s", err)
 	}
 
 	router := createRouter()
-	handlers := handler.New(tokenService)
+	handlers := handler.New(s)
 	router.Get("/.well-known/jwks.json", handlers.HandleJWKS)
 	router.Post("/jwt/sign", handlers.HandleSign)
 

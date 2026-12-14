@@ -1,6 +1,8 @@
 package handler_test
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,31 +14,29 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/handler"
-	"github.com/murar8/local-jwks-server/internal/token"
+	"github.com/murar8/local-jwks-server/internal/signer"
 )
 
-func makeTokenService(t *testing.T) *token.Service {
+func newSigner(t *testing.T) *signer.Signer {
 	t.Helper()
 
-	cfg := config.JWK{Alg: jwa.RS256()}
-	raw, err := token.GeneratePrivateKey(cfg.Alg, 2048)
+	raw, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	ts, err := token.FromRawKey(raw, &cfg)
+	s, err := signer.New(raw, signer.Options{Alg: jwa.RS256()})
 	require.NoError(t, err)
 
-	return ts
+	return s
 }
 
-func sign(t *testing.T, ts *token.Service, contentType, body string) *httptest.ResponseRecorder {
+func sign(t *testing.T, s *signer.Signer, contentType, body string) *httptest.ResponseRecorder {
 	t.Helper()
 
 	req := httptest.NewRequest(http.MethodPost, "/jwt/sign", strings.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
 
 	w := httptest.NewRecorder()
-	handler.New(ts).HandleSign(w, req)
+	handler.New(s).HandleSign(w, req)
 
 	return w
 }
@@ -49,7 +49,7 @@ func TestHandleJWKS(t *testing.T) {
 
 		req := httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil)
 		w := httptest.NewRecorder()
-		handler.New(makeTokenService(t)).HandleJWKS(w, req)
+		handler.New(newSigner(t)).HandleJWKS(w, req)
 
 		var data struct {
 			Keys []struct {
@@ -73,18 +73,18 @@ func TestHandleSign(t *testing.T) {
 
 	const unsupportedMediaTypeBody = `{"error": "content type must be application/json", "statusCode": 415}`
 
-	ts := makeTokenService(t)
+	s := newSigner(t)
 
 	t.Run("generates a signed jwt with the provided payload", func(t *testing.T) {
 		t.Parallel()
 
-		w := sign(t, ts, "application/json", `{"sub": "john_doe", "custom": "value"}`)
+		w := sign(t, s, "application/json", `{"sub": "john_doe", "custom": "value"}`)
 
 		var data handler.HandleSignResponse
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&data))
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		parsed, err := jwt.ParseString(data.Jwt, jwt.WithKeySet(ts.KeySet()))
+		parsed, err := jwt.ParseString(data.JWT, jwt.WithKeySet(s.KeySet()))
 
 		require.NoError(t, err)
 
@@ -153,7 +153,7 @@ func TestHandleSign(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			w := sign(t, ts, tt.contentType, tt.body)
+			w := sign(t, s, tt.contentType, tt.body)
 
 			assert.Equal(t, tt.wantStatus, w.Code)
 
@@ -171,7 +171,7 @@ func TestHandleSign(t *testing.T) {
 
 		w := httptest.NewRecorder()
 		req.Body = http.MaxBytesReader(w, req.Body, 4)
-		handler.New(ts).HandleSign(w, req)
+		handler.New(s).HandleSign(w, req)
 
 		assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	})
@@ -179,7 +179,7 @@ func TestHandleSign(t *testing.T) {
 	t.Run("returns unprocessable entity status if the payload is not an object", func(t *testing.T) {
 		t.Parallel()
 
-		w := sign(t, ts, "application/json", `"invalid"`)
+		w := sign(t, s, "application/json", `"invalid"`)
 
 		var data handler.ErrorResponse
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&data))

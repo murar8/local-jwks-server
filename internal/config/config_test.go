@@ -24,7 +24,7 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, jwa.RS256(), cfg.JWK.Alg)
 		assert.Empty(t, cfg.JWK.KeyFile)
 		assert.Empty(t, cfg.JWK.KeyOps)
-		assert.Equal(t, 2048, cfg.JWK.RsaKeySize)
+		assert.Equal(t, 2048, cfg.JWK.RSAKeySize)
 		assert.False(t, cfg.JWK.FlattenAudience)
 	})
 
@@ -45,7 +45,7 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, 60*time.Second, cfg.Server.HTTPReqTimeout)
 		assert.Equal(t, jwa.RS512(), cfg.JWK.Alg)
 		assert.Equal(t, "/tmp/jwks-private-key", cfg.JWK.KeyFile)
-		assert.Equal(t, 4096, cfg.JWK.RsaKeySize)
+		assert.Equal(t, 4096, cfg.JWK.RSAKeySize)
 		assert.Equal(t, jwk.KeyOperationList{"sign", "verify"}, cfg.JWK.KeyOps)
 		assert.True(t, cfg.JWK.FlattenAudience)
 	})

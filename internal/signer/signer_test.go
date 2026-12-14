@@ -1,4 +1,4 @@
-package token_test
+package signer_test
 
 import (
 	"crypto/rand"
@@ -13,19 +13,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/murar8/local-jwks-server/internal/config"
-	"github.com/murar8/local-jwks-server/internal/token"
+	"github.com/murar8/local-jwks-server/internal/signer"
 )
 
-func newService(t *testing.T, cfg *config.JWK) (*rsa.PrivateKey, *token.Service) {
+func newSigner(t *testing.T, opts signer.Options) (*rsa.PrivateKey, *signer.Signer) {
 	t.Helper()
 
 	raw, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	ts, err := token.FromRawKey(raw, cfg)
+	s, err := signer.New(raw, opts)
 	require.NoError(t, err)
 
-	return raw, ts
+	return raw, s
 }
 
 func TestKeySet(t *testing.T) {
@@ -34,9 +33,9 @@ func TestKeySet(t *testing.T) {
 	t.Run("returns a JWK key set", func(t *testing.T) {
 		t.Parallel()
 
-		cfg := &config.JWK{Alg: jwa.RS256()}
-		_, ts := newService(t, cfg)
-		set := ts.KeySet()
+		opts := signer.Options{Alg: jwa.RS256()}
+		_, s := newSigner(t, opts)
+		set := s.KeySet()
 
 		assert.Equal(t, 1, set.Len())
 
@@ -47,7 +46,7 @@ func TestKeySet(t *testing.T) {
 		assert.True(t, ok)
 
 		alg, _ := key.Algorithm()
-		assert.Equal(t, cfg.Alg, alg)
+		assert.Equal(t, opts.Alg, alg)
 
 		private, err := jwk.IsPrivateKey(key)
 		require.NoError(t, err)
@@ -57,22 +56,22 @@ func TestKeySet(t *testing.T) {
 	t.Run("sets key_ops instead of use when key_ops is configured", func(t *testing.T) {
 		t.Parallel()
 
-		cfg := &config.JWK{Alg: jwa.RS256(), KeyOps: jwk.KeyOperationList{"sign", "verify"}}
-		_, ts := newService(t, cfg)
-		key, ok := ts.KeySet().Key(0)
+		opts := signer.Options{Alg: jwa.RS256(), KeyOps: jwk.KeyOperationList{"sign", "verify"}}
+		_, s := newSigner(t, opts)
+		key, ok := s.KeySet().Key(0)
 		require.True(t, ok)
 
 		assert.False(t, key.Has(jwk.KeyUsageKey))
 
 		ops, _ := key.KeyOps()
-		assert.Equal(t, cfg.KeyOps, ops)
+		assert.Equal(t, opts.KeyOps, ops)
 	})
 
 	t.Run("sets use instead of key_ops when key_ops is not configured", func(t *testing.T) {
 		t.Parallel()
 
-		_, ts := newService(t, &config.JWK{Alg: jwa.RS256()})
-		key, ok := ts.KeySet().Key(0)
+		_, s := newSigner(t, signer.Options{Alg: jwa.RS256()})
+		key, ok := s.KeySet().Key(0)
 		require.True(t, ok)
 
 		assert.False(t, key.Has(jwk.KeyOpsKey))
@@ -82,21 +81,21 @@ func TestKeySet(t *testing.T) {
 	})
 }
 
-func TestSignToken(t *testing.T) {
+func TestSign(t *testing.T) {
 	t.Parallel()
 
 	t.Run("returns a signed JWT token", func(t *testing.T) {
 		t.Parallel()
 
-		cfg := &config.JWK{Alg: jwa.RS256()}
-		raw, ts := newService(t, cfg)
+		opts := signer.Options{Alg: jwa.RS256()}
+		raw, s := newSigner(t, opts)
 		payload, err := jwt.NewBuilder().Subject("john-doe").Claim("name", "John Doe").Build()
 		require.NoError(t, err)
 
-		token, err := ts.SignToken(payload)
+		token, err := s.Sign(payload)
 		require.NoError(t, err)
 
-		decoded, err := jwt.Parse(token, jwt.WithKey(cfg.Alg, raw))
+		decoded, err := jwt.Parse(token, jwt.WithKey(opts.Alg, raw))
 		require.NoError(t, err)
 
 		sub, _ := decoded.Subject()
@@ -110,11 +109,11 @@ func TestSignToken(t *testing.T) {
 	t.Run("flattens audience when enabled", func(t *testing.T) {
 		t.Parallel()
 
-		_, ts := newService(t, &config.JWK{Alg: jwa.RS256(), FlattenAudience: true})
+		_, s := newSigner(t, signer.Options{Alg: jwa.RS256(), FlattenAudience: true})
 		payload, err := jwt.NewBuilder().Audience([]string{"single-audience"}).Build()
 		require.NoError(t, err)
 
-		tokenBytes, err := ts.SignToken(payload)
+		tokenBytes, err := s.Sign(payload)
 		require.NoError(t, err)
 
 		msg, err := jws.Parse(tokenBytes)
@@ -127,4 +126,16 @@ func TestSignToken(t *testing.T) {
 		require.NoError(t, json.Unmarshal(msg.Payload(), &claims), "audience should be flattened to a string")
 		assert.Equal(t, "single-audience", claims.Aud)
 	})
+}
+
+func TestLegacyRSAKeys(t *testing.T) {
+	t.Parallel()
+
+	for _, bits := range []int{1024, 2047} {
+		raw, err := rsa.GenerateKey(rand.Reader, bits)
+		require.NoError(t, err)
+
+		_, err = signer.New(raw, signer.Options{Alg: jwa.RS256()})
+		require.NoError(t, err, "%d-bit key", bits)
+	}
 }
