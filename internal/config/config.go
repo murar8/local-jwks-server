@@ -21,7 +21,7 @@ var errUnknownSignatureAlgorithm = errors.New("unknown signature algorithm")
 
 type JWK struct {
 	Alg             jwa.SignatureAlgorithm `env:"ALG,notEmpty"     envDefault:"RS256"`
-	RsaKeySize      int                    `env:"RSA_KEY_SIZE"     envDefault:"2048"`
+	RSAKeySize      int                    `env:"RSA_KEY_SIZE"     envDefault:"2048"`
 	KeyFile         string                 `env:"KEY_FILE"`
 	KeyOps          jwk.KeyOperationList   `env:"KEY_OPS"`
 	FlattenAudience bool                   `env:"FLATTEN_AUDIENCE"`

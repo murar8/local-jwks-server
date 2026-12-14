@@ -1,4 +1,4 @@
-package token
+package signer
 
 import (
 	"crypto"
@@ -7,30 +7,48 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/lestrrat-go/jwx/v4/jwt"
-
-	"github.com/murar8/local-jwks-server/internal/config"
 )
 
-type Service struct {
+// init lifts the 2048-bit RSA floor jwx v4 enforces on import, process-wide.
+// crypto/rsa still rejects keys under 1024 bits.
+//
+//nolint:gochecknoinits // jwx only exposes this as a global setting.
+func init() {
+	if err := jwk.Settings(jwk.WithMinRSAModulusBits(0)); err != nil {
+		panic(fmt.Errorf("failed to relax RSA key size floor: %w", err))
+	}
+}
+
+// Options configures the published key and the signed tokens.
+type Options struct {
+	// Alg is the signature algorithm, also published as the key's "alg".
+	Alg jwa.SignatureAlgorithm
+	// KeyOps is published as "key_ops"; when empty, "use" is set to "sig" instead.
+	KeyOps jwk.KeyOperationList
+	// FlattenAudience serializes a single-value "aud" claim as a string.
+	FlattenAudience bool
+}
+
+type Signer struct {
 	key             jwk.Key
 	set             jwk.Set
 	alg             jwa.SignatureAlgorithm
 	flattenAudience bool
 }
 
-func FromRawKey(raw crypto.Signer, cfg *config.JWK) (*Service, error) {
+func New(raw crypto.Signer, opts Options) (*Signer, error) {
 	key, err := jwk.Import[jwk.Key](raw)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse key: %w", err)
 	}
 
-	if err = key.Set(jwk.AlgorithmKey, cfg.Alg); err != nil {
+	if err = key.Set(jwk.AlgorithmKey, opts.Alg); err != nil {
 		return nil, fmt.Errorf("failed to set key algorithm: %w", err)
 	}
 
 	// RFC 7517 4.3: "use" and "key_ops" SHOULD NOT be combined.
-	if len(cfg.KeyOps) > 0 {
-		err = key.Set(jwk.KeyOpsKey, cfg.KeyOps)
+	if len(opts.KeyOps) > 0 {
+		err = key.Set(jwk.KeyOpsKey, opts.KeyOps)
 	} else {
 		err = key.Set(jwk.KeyUsageKey, jwk.ForSignature)
 	}
@@ -53,14 +71,14 @@ func FromRawKey(raw crypto.Signer, cfg *config.JWK) (*Service, error) {
 		return nil, fmt.Errorf("failed to add key to set: %w", err)
 	}
 
-	return &Service{key: key, set: set, alg: cfg.Alg, flattenAudience: cfg.FlattenAudience}, nil
+	return &Signer{key: key, set: set, alg: opts.Alg, flattenAudience: opts.FlattenAudience}, nil
 }
 
-func (s *Service) KeySet() jwk.Set {
+func (s *Signer) KeySet() jwk.Set {
 	return s.set
 }
 
-func (s *Service) SignToken(t jwt.Token) ([]byte, error) {
+func (s *Signer) Sign(t jwt.Token) ([]byte, error) {
 	if s.flattenAudience {
 		t.Options().Enable(jwt.FlattenAudience)
 	}

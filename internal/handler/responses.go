@@ -6,7 +6,7 @@ import (
 )
 
 type HandleSignResponse struct {
-	Jwt string `json:"jwt"`
+	JWT string `json:"jwt"`
 }
 
 type ErrorResponse struct {
