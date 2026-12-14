@@ -41,8 +41,8 @@ RUN go build -o ./tmp/ ./cmd/...
 
 FROM gcr.io/distroless/static-debian13:nonroot AS app
 
-COPY --from=build /app/tmp/server /usr/bin/local-jwks-server
-COPY --from=build /app/tmp/health /usr/bin/health
+COPY --from=build /app/tmp/local-jwks-server /usr/bin/local-jwks-server
+COPY --from=build /app/tmp/local-jwks-server-healthcheck /usr/bin/health
 
 EXPOSE 8080
 
