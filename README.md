@@ -24,6 +24,7 @@ services:
             # If no private key file is provided the server will generate
             # a random key upon startup based on the provided configuration.
             # The server configuration must match the private key format.
+            # The container runs as uid 65532 by default.
             - ./jwks-private-key.pem:/etc/local-jwks-server/key.pem
         ports:
             - 8080:8080

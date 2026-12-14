@@ -28,53 +28,33 @@ func endpoint(t *testing.T, path string) string {
 	return u
 }
 
-//nolint:paralleltest // subtests share state, must run in order
-func TestHandlers(t *testing.T) {
+func TestSignedJWTValidatesAgainstJWKS(t *testing.T) {
+	t.Parallel()
+
 	client := &http.Client{Timeout: timeout}
 
-	var (
-		token  string
-		keySet jwk.Set
-	)
+	res, err := client.Post(endpoint(t, "/jwt/sign"), "application/json", strings.NewReader(`{"sub": "john.doe"}`))
+	require.NoError(t, err)
 
-	t.Run("returns a signed JWT", func(t *testing.T) {
-		body := `{"sub": "john.doe"}`
+	defer res.Body.Close()
 
-		res, err := client.Post(endpoint(t, "/jwt/sign"), "application/json", strings.NewReader(body))
+	require.Equal(t, http.StatusOK, res.StatusCode)
 
-		require.NoError(t, err)
+	var data map[string]string
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&data))
 
-		defer res.Body.Close()
+	res, err = client.Get(endpoint(t, "/.well-known/jwks.json"))
+	require.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK, res.StatusCode)
+	defer res.Body.Close()
 
-		var data map[string]string
-		require.NoError(t, json.NewDecoder(res.Body).Decode(&data))
+	require.Equal(t, http.StatusOK, res.StatusCode)
 
-		token = data["jwt"]
-		assert.NotEmpty(t, token)
-	})
+	keySet, err := jwk.ParseReader(res.Body)
+	require.NoError(t, err)
 
-	t.Run("the server exposes a valid JWKS endpoint", func(t *testing.T) {
-		res, err := client.Get(endpoint(t, "/.well-known/jwks.json"))
-		require.NoError(t, err)
-
-		defer res.Body.Close()
-
-		require.Equal(t, http.StatusOK, res.StatusCode)
-
-		keySet, err = jwk.ParseReader(res.Body)
-
-		require.NoError(t, err)
-		assert.NotNil(t, keySet)
-	})
-
-	t.Run("the JWT can be validated against the JWKS endpoint", func(t *testing.T) {
-		parsed, err := jwt.Parse([]byte(token), jwt.WithKeySet(keySet))
-
-		require.NoError(t, err)
-		assert.NotNil(t, parsed)
-	})
+	_, err = jwt.Parse([]byte(data["jwt"]), jwt.WithKeySet(keySet))
+	require.NoError(t, err)
 }
 
 func TestHealth(t *testing.T) {
@@ -82,13 +62,9 @@ func TestHealth(t *testing.T) {
 
 	client := &http.Client{Timeout: timeout}
 
-	t.Run("the server exposes a health endpoint", func(t *testing.T) {
-		t.Parallel()
+	res, err := client.Get(endpoint(t, "/health"))
+	require.NoError(t, err)
+	res.Body.Close()
 
-		res, err := client.Get(endpoint(t, "/health"))
-		require.NoError(t, err)
-		res.Body.Close()
-
-		assert.Equal(t, http.StatusOK, res.StatusCode)
-	})
+	assert.Equal(t, http.StatusOK, res.StatusCode)
 }
