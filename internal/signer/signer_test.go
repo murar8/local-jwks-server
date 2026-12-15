@@ -7,6 +7,8 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json/v2"
+	"errors"
+	"io"
 	"testing"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
@@ -60,6 +62,22 @@ func TestNew(t *testing.T) {
 			require.NoError(t, err, "%d-bit key", bits)
 		}
 	})
+
+	t.Run("rejects unsupported key types", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := signer.New(unsupportedKey{}, signer.Options{Alg: jwa.RS256()})
+		require.ErrorContains(t, err, "failed to parse key")
+	})
+}
+
+// unsupportedKey is a [crypto.Signer] that jwx cannot import.
+type unsupportedKey struct{}
+
+func (unsupportedKey) Public() crypto.PublicKey { return nil }
+
+func (unsupportedKey) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
+	return nil, errors.ErrUnsupported
 }
 
 func TestKeySet(t *testing.T) {
@@ -181,5 +199,15 @@ func TestSign(t *testing.T) {
 		var claims map[string]any
 		require.NoError(t, json.Unmarshal(msg.Payload(), &claims))
 		assert.Equal(t, "single-audience", claims["aud"])
+	})
+
+	t.Run("fails when the algorithm does not match the key", func(t *testing.T) {
+		t.Parallel()
+
+		s, err := signer.New(newECDSAKey(t, elliptic.P256()), signer.Options{Alg: jwa.RS256()})
+		require.NoError(t, err)
+
+		_, err = s.Sign(jwt.New())
+		require.ErrorContains(t, err, "failed to sign token")
 	})
 }

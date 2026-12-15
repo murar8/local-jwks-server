@@ -74,3 +74,27 @@ func TestRouter(t *testing.T) {
 		})
 	}
 }
+
+func TestHealth(t *testing.T) {
+	t.Parallel()
+
+	w := httptest.NewRecorder()
+	httpapi.New(&fakeSigner{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, ".", w.Body.String())
+}
+
+// panicSigner panics when the key set is requested to exercise the recovery middleware.
+type panicSigner struct{ fakeSigner }
+
+func (panicSigner) KeySet() jwk.Set { panic("boom") }
+
+func TestRecoversFromPanics(t *testing.T) {
+	t.Parallel()
+
+	w := httptest.NewRecorder()
+	httpapi.New(&panicSigner{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil))
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
