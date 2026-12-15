@@ -118,6 +118,19 @@ func TestParse(t *testing.T) {
 		})
 	}
 
+	t.Run("parses a PKCS#8 key", func(t *testing.T) {
+		t.Parallel()
+
+		// rsa-512-pkcs8.pem is `openssl pkcs8 -topk8 -nocrypt` of rsa-512.pem, so both must yield the same key.
+		want, err := keys.Parse(readTestdata(t, "rsa-512.pem"), jwa.RS256())
+		require.NoError(t, err)
+
+		got, err := keys.Parse(readTestdata(t, "rsa-512-pkcs8.pem"), jwa.RS256())
+		require.NoError(t, err)
+
+		assert.Equal(t, want, got)
+	})
+
 	t.Run("returns an error for unsupported algorithms", func(t *testing.T) {
 		t.Parallel()
 

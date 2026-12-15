@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -21,8 +20,6 @@ func TestHandleJWKS(t *testing.T) {
 
 	set := jwk.NewSet()
 	require.NoError(t, set.AddKey(key))
-	want, err := json.Marshal(set)
-	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil)
 	w := httptest.NewRecorder()
@@ -30,5 +27,5 @@ func TestHandleJWKS(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
-	assert.JSONEq(t, string(want), w.Body.String())
+	assert.JSONEq(t, `{"keys": [{"kty": "oct", "k": "c2VjcmV0"}]}`, w.Body.String())
 }
