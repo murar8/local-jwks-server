@@ -1,12 +1,13 @@
 package httpapi_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/stretchr/testify/assert"
@@ -15,7 +16,10 @@ import (
 	"github.com/murar8/local-jwks-server/internal/httpapi"
 )
 
-var errSign = errors.New("signing failed")
+var (
+	errSign = errors.New("signing failed")
+	errRead = errors.New("connection reset")
+)
 
 func sign(t *testing.T, s httpapi.Signer, contentType, body string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -29,16 +33,19 @@ func sign(t *testing.T, s httpapi.Signer, contentType, body string) *httptest.Re
 	return w
 }
 
-// assertErrorBody checks the exact error response shape; the message comes from
-// the JSON decoder and is only required to be present.
-func assertErrorBody(t *testing.T, w *httptest.ResponseRecorder, status int) {
+// assertErrorBody checks the exact error response shape; an empty msg only
+// requires the message to be present.
+func assertErrorBody(t *testing.T, w *httptest.ResponseRecorder, status int, msg string) {
 	t.Helper()
 
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 
-	msg, _ := body["error"].(string)
-	assert.NotEmpty(t, msg)
+	if msg == "" {
+		msg, _ = body["error"].(string)
+		assert.NotEmpty(t, msg)
+	}
+
 	assert.Equal(t, map[string]any{"error": msg, "statusCode": float64(status)}, body)
 }
 
@@ -53,6 +60,7 @@ func TestHandleSign(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.JSONEq(t, `{"jwt": "signed-token"}`, w.Body.String())
+		assert.True(t, strings.HasSuffix(w.Body.String(), "\n"), "body should end with a newline")
 		require.NotNil(t, s.got)
 
 		sub, _ := s.got.Subject()
@@ -70,6 +78,19 @@ func TestHandleSign(t *testing.T) {
 
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
 		assert.JSONEq(t, `{"error": "signing failed", "statusCode": 500}`, w.Body.String())
+	})
+
+	t.Run("returns bad request status if reading the body fails", func(t *testing.T) {
+		t.Parallel()
+
+		req := httptest.NewRequest(http.MethodPost, "/jwt/sign", iotest.ErrReader(errRead))
+		req.Header.Set("Content-Type", "application/json")
+
+		w := httptest.NewRecorder()
+		httpapi.New(&fakeSigner{}).ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.JSONEq(t, `{"error": "connection reset", "statusCode": 400}`, w.Body.String())
 	})
 
 	const unsupportedMediaTypeBody = `{"error": "content type must be application/json", "statusCode": 415}`
@@ -118,6 +139,7 @@ func TestHandleSign(t *testing.T) {
 	for _, tt := range []struct {
 		name, body string
 		wantStatus int
+		wantError  string // exact message; any non-empty message if unset
 	}{
 		{
 			name:       "returns unprocessable entity status if a claim is invalid",
@@ -128,6 +150,13 @@ func TestHandleSign(t *testing.T) {
 			name:       "returns unprocessable entity status if the payload is not an object",
 			body:       `"invalid"`,
 			wantStatus: http.StatusUnprocessableEntity,
+			wantError:  "expected '{' but got '\"'",
+		},
+		{
+			name:       "returns unprocessable entity status if the payload is null",
+			body:       "null",
+			wantStatus: http.StatusUnprocessableEntity,
+			wantError:  "expected '{' but got 'n'",
 		},
 		{
 			name:       "returns bad request status if the payload has trailing data",
@@ -144,9 +173,31 @@ func TestHandleSign(t *testing.T) {
 			wantStatus: http.StatusBadRequest,
 		},
 		{
+			name:       "returns unprocessable entity status if the payload has duplicate claims",
+			body:       `{"sub": "a", "sub": "b"}`,
+			wantStatus: http.StatusUnprocessableEntity,
+		},
+		{
+			name:       "returns unprocessable entity status if a nested object has duplicate keys",
+			body:       `{"x": {"a": 1, "a": 2}}`,
+			wantStatus: http.StatusUnprocessableEntity,
+		},
+		{
+			name:       "returns bad request status if the payload contains invalid UTF-8",
+			body:       "{\"sub\": \"\xff\"}",
+			wantStatus: http.StatusBadRequest,
+		},
+		{
 			name:       "returns content too large status if the payload exceeds the size limit",
 			body:       strings.Repeat(" ", maxBodySize+1),
 			wantStatus: http.StatusRequestEntityTooLarge,
+			wantError:  "http: request body too large",
+		},
+		{
+			name:       "returns content too large status if the oversized payload is also malformed",
+			body:       "{} garbage" + strings.Repeat(" ", maxBodySize),
+			wantStatus: http.StatusRequestEntityTooLarge,
+			wantError:  "http: request body too large",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -155,7 +206,7 @@ func TestHandleSign(t *testing.T) {
 			w := sign(t, &fakeSigner{}, "application/json", tt.body)
 
 			assert.Equal(t, tt.wantStatus, w.Code)
-			assertErrorBody(t, w, tt.wantStatus)
+			assertErrorBody(t, w, tt.wantStatus, tt.wantError)
 		})
 	}
 }

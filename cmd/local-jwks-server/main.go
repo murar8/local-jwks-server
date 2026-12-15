@@ -16,9 +16,12 @@ import (
 	"github.com/murar8/local-jwks-server/internal/signer"
 )
 
-// createPrivateKey generates a random key if the default key file is missing.
-func createPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
-	path := cmp.Or(cfg.KeyFile, config.DefaultKeyFile)
+// defaultKeyFile is read when JWK_KEY_FILE is unset.
+const defaultKeyFile = "/etc/local-jwks-server/key.pem"
+
+// loadPrivateKey reads the configured key file, generating a random key if the default key file is missing.
+func loadPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
+	path := cmp.Or(cfg.KeyFile, defaultKeyFile)
 
 	keyFile, err := os.ReadFile(path)
 	if cfg.KeyFile == "" && errors.Is(err, fs.ErrNotExist) {
@@ -41,7 +44,7 @@ func main() {
 		log.Fatalf("failed to initialize config: %s", err)
 	}
 
-	privateKey, err := createPrivateKey(&cfg.JWK)
+	privateKey, err := loadPrivateKey(&cfg.JWK)
 	if err != nil {
 		log.Fatalf("failed to initialize private key: %s", err)
 	}

@@ -14,9 +14,6 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwk"
 )
 
-// DefaultKeyFile is read when JWK_KEY_FILE is unset.
-const DefaultKeyFile = "/etc/local-jwks-server/key.pem"
-
 var errUnknownSignatureAlgorithm = errors.New("unknown signature algorithm")
 
 type JWK struct {
