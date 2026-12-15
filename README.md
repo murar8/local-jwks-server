@@ -98,6 +98,7 @@ All configuration is managed via environment variables:
 | SERVER_ADDR             | Server listening address.                                | 0.0.0.0                        |
 | SERVER_PORT             | Server listening port.                                   | 8080                           |
 | SERVER_HTTP_REQ_TIMEOUT | Server HTTP request timeout.                             | 30s                            |
+| LOG_LEVEL               | Minimum log level: debug, info, warn or error.           | info                           |
 
 ## Contributing
 

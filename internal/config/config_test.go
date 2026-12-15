@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"log/slog"
 	"net"
 	"testing"
 	"time"
@@ -26,6 +27,7 @@ func TestNew(t *testing.T) {
 		assert.Empty(t, cfg.JWK.KeyOps)
 		assert.Equal(t, 2048, cfg.JWK.RSAKeySize)
 		assert.False(t, cfg.JWK.FlattenAudience)
+		assert.Equal(t, slog.LevelInfo, cfg.Log.Level)
 	})
 
 	t.Run("creates a new config using environment variables", func(t *testing.T) {
@@ -37,6 +39,7 @@ func TestNew(t *testing.T) {
 		t.Setenv("JWK_KEY_OPS", "sign,verify")
 		t.Setenv("SERVER_HTTP_REQ_TIMEOUT", "60s")
 		t.Setenv("JWK_FLATTEN_AUDIENCE", "true")
+		t.Setenv("LOG_LEVEL", "debug")
 
 		cfg, err := config.New()
 		require.NoError(t, err)
@@ -48,6 +51,15 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, 4096, cfg.JWK.RSAKeySize)
 		assert.Equal(t, jwk.KeyOperationList{"sign", "verify"}, cfg.JWK.KeyOps)
 		assert.True(t, cfg.JWK.FlattenAudience)
+		assert.Equal(t, slog.LevelDebug, cfg.Log.Level)
+	})
+
+	t.Run("returns an error if the log level is unknown", func(t *testing.T) {
+		t.Setenv("LOG_LEVEL", "verbose")
+
+		cfg, err := config.New()
+		assert.Nil(t, cfg)
+		assert.ErrorContains(t, err, `"verbose"`)
 	})
 
 	t.Run("returns an error if environment variables are invalid", func(t *testing.T) {

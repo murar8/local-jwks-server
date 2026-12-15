@@ -213,18 +213,14 @@ linters:
                           desc: Use github.com/google/uuid instead, satori's package is not maintained
                         - pkg: github.com/gofrs/uuid$
                           desc: Use github.com/gofrs/uuid/v5 or later, it was not a go module before v5
+                        - pkg: log$
+                          desc: Use log/slog instead, see https://go.dev/blog/slog
                 "non-test files":
                     files:
                         - "!$test"
                     deny:
                         - pkg: math/rand$
                           desc: Use math/rand/v2 instead, see https://go.dev/blog/randv2
-                "non-main files":
-                    files:
-                        - "!**/cmd/**"
-                    deny:
-                        - pkg: log$
-                          desc: Use log/slog instead, see https://go.dev/blog/slog
 
         embeddedstructfieldcheck:
             # Checks that sync.Mutex and sync.RWMutex are not used as embedded fields.
@@ -425,6 +421,33 @@ linters:
             # Values: "all", "scope"
             # Default: "" (disabled)
             context: scope
+            # Enforce using attributes only (overrides no-mixed-args, incompatible with kv-only).
+            # https://github.com/go-simpler/sloglint#attributes-only
+            # Default: false
+            attr-only: true
+            # Enforce using static values for log messages.
+            # https://github.com/go-simpler/sloglint#static-message
+            # Default: false
+            static-msg: true
+            # Enforce message style.
+            # https://github.com/go-simpler/sloglint#message-style
+            # Values: "lowercased", "capitalized"
+            # Default: "" (disabled)
+            msg-style: lowercased
+            # Enforce a single key naming convention.
+            # https://github.com/go-simpler/sloglint#key-naming-case
+            # Values: "snake", "kebab", "camel", "pascal"
+            # Default: "" (disabled)
+            key-naming-case: snake
+            # Forbid the keys the built-in handlers set themselves (slog.TimeKey, LevelKey, MessageKey, SourceKey):
+            # slog does not deduplicate, so reusing them produces repeated keys.
+            # https://github.com/go-simpler/sloglint#forbidden-keys
+            # Default: []
+            forbidden-keys:
+                - time
+                - level
+                - msg
+                - source
 
         staticcheck:
             # SAxxxx checks in https://staticcheck.dev/docs/configuration/options/#checks

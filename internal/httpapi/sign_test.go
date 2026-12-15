@@ -3,8 +3,10 @@ package httpapi_test
 import (
 	"encoding/json/v2"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -21,14 +23,14 @@ var (
 	errRead = errors.New("connection reset")
 )
 
-func sign(t *testing.T, s httpapi.Signer, contentType, body string) *httptest.ResponseRecorder {
+func sign(t *testing.T, s httpapi.Signer, logger *slog.Logger, contentType, body string) *httptest.ResponseRecorder {
 	t.Helper()
 
 	req := httptest.NewRequest(http.MethodPost, "/jwt/sign", strings.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
 
 	w := httptest.NewRecorder()
-	httpapi.New(s).ServeHTTP(w, req)
+	httpapi.New(s, logger).ServeHTTP(w, req)
 
 	return w
 }
@@ -56,7 +58,7 @@ func TestHandleSign(t *testing.T) {
 		t.Parallel()
 
 		s := &fakeSigner{signed: []byte("signed-token")}
-		w := sign(t, s, "application/json", `{"sub": "john_doe", "custom": "value"}`)
+		w := sign(t, s, discardLogger(), "application/json", `{"sub": "john_doe", "custom": "value"}`)
 
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.JSONEq(t, `{"jwt": "signed-token"}`, w.Body.String())
@@ -74,10 +76,16 @@ func TestHandleSign(t *testing.T) {
 	t.Run("returns internal server error status if signing fails", func(t *testing.T) {
 		t.Parallel()
 
-		w := sign(t, &fakeSigner{err: errSign}, "application/json", "{}")
+		logger, logs := recordLogs()
+		w := sign(t, &fakeSigner{err: errSign}, logger, "application/json", "{}")
 
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
-		assert.JSONEq(t, `{"error": "signing failed", "statusCode": 500}`, w.Body.String())
+		assert.JSONEq(t, `{"error": "internal server error", "statusCode": 500}`, w.Body.String())
+
+		record := onlyLog(t, logs)
+		assert.Equal(t, "ERROR", record["level"])
+		assert.Equal(t, "internal server error", record["response_error"])
+		assert.Equal(t, errSign.Error(), record["error"])
 	})
 
 	t.Run("returns bad request status if reading the body fails", func(t *testing.T) {
@@ -87,10 +95,23 @@ func TestHandleSign(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 
 		w := httptest.NewRecorder()
-		httpapi.New(&fakeSigner{}).ServeHTTP(w, req)
+		httpapi.New(&fakeSigner{}, discardLogger()).ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusBadRequest, w.Code)
 		assert.JSONEq(t, `{"error": "connection reset", "statusCode": 400}`, w.Body.String())
+	})
+
+	t.Run("returns request timeout status if the body is not sent in time", func(t *testing.T) {
+		t.Parallel()
+
+		req := httptest.NewRequest(http.MethodPost, "/jwt/sign", iotest.ErrReader(os.ErrDeadlineExceeded))
+		req.Header.Set("Content-Type", "application/json")
+
+		w := httptest.NewRecorder()
+		httpapi.New(&fakeSigner{}, discardLogger()).ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusRequestTimeout, w.Code)
+		assert.JSONEq(t, `{"error": "i/o timeout", "statusCode": 408}`, w.Body.String())
 	})
 
 	const unsupportedMediaTypeBody = `{"error": "content type must be application/json", "statusCode": 415}`
@@ -127,7 +148,7 @@ func TestHandleSign(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			w := sign(t, &fakeSigner{signed: []byte("signed-token")}, tt.contentType, "{}")
+			w := sign(t, &fakeSigner{signed: []byte("signed-token")}, discardLogger(), tt.contentType, "{}")
 
 			assert.Equal(t, tt.wantStatus, w.Code)
 			assert.JSONEq(t, tt.wantBody, w.Body.String())
@@ -203,7 +224,7 @@ func TestHandleSign(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			w := sign(t, &fakeSigner{}, "application/json", tt.body)
+			w := sign(t, &fakeSigner{}, discardLogger(), "application/json", tt.body)
 
 			assert.Equal(t, tt.wantStatus, w.Code)
 			assertErrorBody(t, w, tt.wantStatus, tt.wantError)

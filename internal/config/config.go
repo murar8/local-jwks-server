@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"reflect"
 	"strconv"
@@ -34,9 +35,15 @@ func (s Server) HostPort() string {
 	return net.JoinHostPort(s.Addr.String(), strconv.Itoa(int(s.Port)))
 }
 
+type Log struct {
+	// Level accepts any [slog.Level] text, e.g. "debug" or "warn+2".
+	Level slog.Level `env:"LEVEL" envDefault:"info"`
+}
+
 type Config struct {
 	Server Server `envPrefix:"SERVER_"`
 	JWK    JWK    `envPrefix:"JWK_"`
+	Log    Log    `envPrefix:"LOG_"`
 }
 
 func parseSignatureAlgorithm(v string) (any, error) {

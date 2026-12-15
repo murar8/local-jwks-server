@@ -7,8 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/murar8/local-jwks-server/internal/config"
@@ -45,13 +46,23 @@ func check(url string) error {
 	return nil
 }
 
+// newLogger returns a text logger writing to stderr.
+func newLogger(level slog.Level) *slog.Logger {
+	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+}
+
 func main() {
 	cfg, err := config.New()
 	if err != nil {
-		log.Fatalf("failed to load config: %v", err)
+		// The configured level is unknown at this point, fall back to the default.
+		newLogger(slog.LevelInfo).Error("failed to load config", slog.Any("error", err))
+		os.Exit(1)
 	}
 
+	logger := newLogger(cfg.Log.Level)
+
 	if err = check("http://" + cfg.Server.HostPort() + "/health"); err != nil {
-		log.Fatalf("health check failed: %v", err)
+		logger.Error("health check failed", slog.Any("error", err))
+		os.Exit(1)
 	}
 }

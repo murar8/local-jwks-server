@@ -23,7 +23,7 @@ func TestHandleJWKS(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil)
 	w := httptest.NewRecorder()
-	httpapi.New(&fakeSigner{keySet: set}).ServeHTTP(w, req)
+	httpapi.New(&fakeSigner{keySet: set}, discardLogger()).ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
