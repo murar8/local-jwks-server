@@ -22,8 +22,8 @@ type Signer interface {
 func New(s Signer) http.Handler {
 	router := chi.NewRouter()
 
-	router.NotFound(handleNotFound())
-	router.MethodNotAllowed(handleMethodNotAllowed())
+	router.NotFound(handleStatus(http.StatusNotFound))
+	router.MethodNotAllowed(handleStatus(http.StatusMethodNotAllowed))
 
 	router.Use(middleware.RequestSize(maxBodySize))
 	router.Use(middleware.Heartbeat("/health"))

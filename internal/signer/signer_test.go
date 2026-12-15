@@ -3,7 +3,7 @@ package signer_test
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
@@ -119,12 +119,9 @@ func TestSign(t *testing.T) {
 		msg, err := jws.Parse(tokenBytes)
 		require.NoError(t, err)
 
-		// Unmarshalling fails unless "aud" is a string, not an array
-		var claims struct {
-			Aud string `json:"aud"`
-		}
-		require.NoError(t, json.Unmarshal(msg.Payload(), &claims), "audience should be flattened to a string")
-		assert.Equal(t, "single-audience", claims.Aud)
+		var claims map[string]any
+		require.NoError(t, json.Unmarshal(msg.Payload(), &claims))
+		assert.Equal(t, "single-audience", claims["aud"])
 	})
 }
 

@@ -3,7 +3,7 @@
 package e2e_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -41,7 +41,7 @@ func TestSignedJWTValidatesAgainstJWKS(t *testing.T) {
 	require.Equal(t, http.StatusOK, res.StatusCode)
 
 	var data map[string]string
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&data))
+	require.NoError(t, json.UnmarshalRead(res.Body, &data))
 
 	res, err = client.Get(endpoint(t, "/.well-known/jwks.json"))
 	require.NoError(t, err)

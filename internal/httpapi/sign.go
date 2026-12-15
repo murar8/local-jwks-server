@@ -1,7 +1,9 @@
 package httpapi
 
 import (
-	"encoding/json"
+	"cmp"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"mime"
@@ -21,6 +23,7 @@ func handleSign(s Signer) http.HandlerFunc {
 			return
 		}
 
+		// Read fully before parsing so any oversized body yields 413, regardless of content.
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			status := http.StatusBadRequest
@@ -35,12 +38,8 @@ func handleSign(s Signer) http.HandlerFunc {
 
 		t := jwt.New()
 		if err = json.Unmarshal(body, t); err != nil {
-			status := http.StatusUnprocessableEntity
-			if _, ok := errors.AsType[*json.SyntaxError](err); ok {
-				status = http.StatusBadRequest
-			}
-
-			writeError(w, status, err.Error())
+			status, msg := unmarshalError(err)
+			writeError(w, status, msg)
 
 			return
 		}
@@ -53,4 +52,18 @@ func handleSign(s Signer) http.HandlerFunc {
 
 		writeJSON(w, http.StatusOK, &signResponse{JWT: string(signed)})
 	}
+}
+
+// unmarshalError maps an unmarshal failure to a status and message, unwrapping semantic errors to the jwx cause.
+func unmarshalError(err error) (int, string) {
+	if se, ok := errors.AsType[*json.SemanticError](err); ok {
+		return http.StatusUnprocessableEntity, cmp.Or(se.Err, err).Error()
+	}
+
+	// Valid JSON (RFC 8259 §4), but ambiguous claims (RFC 7519 §4).
+	if errors.Is(err, jsontext.ErrDuplicateName) {
+		return http.StatusUnprocessableEntity, err.Error()
+	}
+
+	return http.StatusBadRequest, err.Error()
 }
