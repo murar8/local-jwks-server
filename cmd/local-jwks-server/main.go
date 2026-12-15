@@ -10,11 +10,8 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-
 	"github.com/murar8/local-jwks-server/internal/config"
-	"github.com/murar8/local-jwks-server/internal/handler"
+	"github.com/murar8/local-jwks-server/internal/httpapi"
 	"github.com/murar8/local-jwks-server/internal/keys"
 	"github.com/murar8/local-jwks-server/internal/signer"
 )
@@ -38,28 +35,6 @@ func createPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 	return keys.Parse(keyFile, cfg.Alg)
 }
 
-// maxBodySize exceeds any JWT payload usable in an HTTP header.
-const maxBodySize = 1 << 20
-
-func createRouter() *chi.Mux {
-	router := chi.NewRouter()
-
-	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
-		handler.WriteError(w, http.StatusNotFound, "not found")
-	})
-	router.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
-		handler.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
-	})
-
-	router.Use(middleware.RequestSize(maxBodySize))
-	router.Use(middleware.Heartbeat("/health"))
-	router.Use(middleware.RequestID)
-	router.Use(middleware.Logger)
-	router.Use(middleware.Recoverer)
-
-	return router
-}
-
 func main() {
 	cfg, err := config.New()
 	if err != nil {
@@ -80,17 +55,12 @@ func main() {
 		log.Fatalf("failed to initialize signer: %s", err)
 	}
 
-	router := createRouter()
-	handlers := handler.New(s)
-	router.Get("/.well-known/jwks.json", handlers.HandleJWKS)
-	router.Post("/jwt/sign", handlers.HandleSign)
-
 	addr := cfg.Server.HostPort()
 	log.Printf("listening on %s", addr)
 
 	server := &http.Server{
 		Addr:         addr,
-		Handler:      router,
+		Handler:      httpapi.New(s),
 		ReadTimeout:  cfg.Server.HTTPReqTimeout,
 		WriteTimeout: cfg.Server.HTTPReqTimeout,
 	}
