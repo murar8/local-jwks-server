@@ -1,14 +1,18 @@
-//nolint:wrapcheck // No need to wrap errors here.
 package main
 
 import (
 	"cmp"
+	"context"
 	"crypto"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/httpapi"
@@ -20,6 +24,8 @@ import (
 const defaultKeyFile = "/etc/local-jwks-server/key.pem"
 
 // loadPrivateKey reads the configured key file, generating a random key if the default key file is missing.
+//
+//nolint:wrapcheck // os errors include the path and keys.Generate has no file; the caller adds context.
 func loadPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 	path := cmp.Or(cfg.KeyFile, defaultKeyFile)
 
@@ -33,20 +39,25 @@ func loadPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 		return nil, err
 	}
 
+	key, err := keys.Parse(keyFile, cfg.Alg)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", path, err)
+	}
+
 	log.Printf("using key from %s", path)
 
-	return keys.Parse(keyFile, cfg.Alg)
+	return key, nil
 }
 
-func main() {
+func run(ctx context.Context) error {
 	cfg, err := config.New()
 	if err != nil {
-		log.Fatalf("failed to initialize config: %s", err)
+		return fmt.Errorf("failed to initialize config: %w", err)
 	}
 
 	privateKey, err := loadPrivateKey(&cfg.JWK)
 	if err != nil {
-		log.Fatalf("failed to initialize private key: %s", err)
+		return fmt.Errorf("failed to initialize private key: %w", err)
 	}
 
 	s, err := signer.New(privateKey, signer.Options{
@@ -55,20 +66,57 @@ func main() {
 		FlattenAudience: cfg.JWK.FlattenAudience,
 	})
 	if err != nil {
-		log.Fatalf("failed to initialize signer: %s", err)
+		return fmt.Errorf("failed to initialize signer: %w", err)
 	}
 
-	addr := cfg.Server.HostPort()
-	log.Printf("listening on %s", addr)
-
 	server := &http.Server{
-		Addr:         addr,
 		Handler:      httpapi.New(s),
 		ReadTimeout:  cfg.Server.HTTPReqTimeout,
 		WriteTimeout: cfg.Server.HTTPReqTimeout,
 	}
 
-	if err = server.ListenAndServe(); err != nil {
-		log.Fatalf("failed to start server: %s", err)
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	listenConfig := net.ListenConfig{}
+	addr := cfg.Server.HostPort()
+
+	listener, err := listenConfig.Listen(ctx, "tcp", addr)
+	if err != nil {
+		return fmt.Errorf("failed to listen on %s: %w", addr, err)
+	}
+
+	log.Printf("listening on %s", listener.Addr())
+
+	serverErrChan := make(chan error, 1)
+	go func() {
+		serverErrChan <- server.Serve(listener)
+	}()
+
+	select {
+	case serverErr := <-serverErrChan:
+		return fmt.Errorf("failed to serve: %w", serverErr)
+	case <-ctx.Done():
+	}
+
+	log.Printf("shutting down: %v", context.Cause(ctx))
+	stop()
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.Server.ShutdownTimeout)
+	defer cancel()
+
+	err = server.Shutdown(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to shut down server: %w", err)
+	}
+
+	log.Print("server stopped")
+
+	return nil
+}
+
+func main() {
+	if err := run(context.Background()); err != nil {
+		log.Fatal(err)
 	}
 }

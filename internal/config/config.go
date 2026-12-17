@@ -24,10 +24,13 @@ type JWK struct {
 	FlattenAudience bool                   `env:"FLATTEN_AUDIENCE"`
 }
 
+// Server holds the HTTP server settings. Default timeouts are chosen so
+// HTTPReqTimeout < ShutdownTimeout < Docker's default 10s stop timeout.
 type Server struct {
-	Addr           net.IP        `env:"ADDR,notEmpty"    envDefault:"0.0.0.0"`
-	Port           uint16        `env:"PORT,notEmpty"    envDefault:"8080"`
-	HTTPReqTimeout time.Duration `env:"HTTP_REQ_TIMEOUT" envDefault:"30s"`
+	Addr            net.IP        `env:"ADDR,notEmpty"    envDefault:"0.0.0.0"`
+	Port            uint16        `env:"PORT,notEmpty"    envDefault:"8080"`
+	HTTPReqTimeout  time.Duration `env:"HTTP_REQ_TIMEOUT" envDefault:"5s"`
+	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"8s"`
 }
 
 func (s Server) HostPort() string {

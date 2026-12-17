@@ -97,7 +97,8 @@ All configuration is managed via environment variables:
 | JWK_FLATTEN_AUDIENCE    | Flatten audience to string if single value.              | false                          |
 | SERVER_ADDR             | Server listening address.                                | 0.0.0.0                        |
 | SERVER_PORT             | Server listening port.                                   | 8080                           |
-| SERVER_HTTP_REQ_TIMEOUT | Server HTTP request timeout.                             | 30s                            |
+| SERVER_HTTP_REQ_TIMEOUT | Server HTTP request timeout.                             | 5s                             |
+| SERVER_SHUTDOWN_TIMEOUT | Server graceful shutdown timeout.                        | 8s                             |
 
 ## Contributing
 
