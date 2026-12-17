@@ -19,9 +19,16 @@ const timeout = 5 * time.Second
 
 var errUnexpectedStatus = errors.New("unexpected status")
 
-func check(url string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+func run(ctx context.Context) error {
+	cfg, err := config.New()
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+
+	url := "http://" + cfg.Server.HostPort() + "/health"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -46,12 +53,7 @@ func check(url string) error {
 }
 
 func main() {
-	cfg, err := config.New()
-	if err != nil {
-		log.Fatalf("failed to load config: %v", err)
-	}
-
-	if err = check("http://" + cfg.Server.HostPort() + "/health"); err != nil {
-		log.Fatalf("health check failed: %v", err)
+	if err := run(context.Background()); err != nil {
+		log.Fatal(err)
 	}
 }
