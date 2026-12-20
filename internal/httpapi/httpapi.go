@@ -6,24 +6,27 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/lestrrat-go/jwx/v4/jwk"
-	"github.com/lestrrat-go/jwx/v4/jwt"
+
+	"github.com/murar8/local-jwks-server/internal/httpapi/jwks"
+	"github.com/murar8/local-jwks-server/internal/httpapi/respond"
+	"github.com/murar8/local-jwks-server/internal/httpapi/sign"
 )
 
 // maxBodySize exceeds any JWT payload usable in an HTTP header.
 const maxBodySize = 1 << 20
 
-// Signer publishes a key set and signs tokens with its private key.
+// Signer signs tokens and publishes the key set that verifies them.
 type Signer interface {
+	sign.Signer
 	KeySet() jwk.Set
-	Sign(t jwt.Token) ([]byte, error)
 }
 
 // New returns the HTTP handler serving the JWKS and signing endpoints backed by s.
 func New(s Signer) http.Handler {
 	router := chi.NewRouter()
 
-	router.NotFound(handleStatus(http.StatusNotFound))
-	router.MethodNotAllowed(handleStatus(http.StatusMethodNotAllowed))
+	router.NotFound(respond.Status(http.StatusNotFound))
+	router.MethodNotAllowed(respond.Status(http.StatusMethodNotAllowed))
 
 	router.Use(middleware.RequestSize(maxBodySize))
 	router.Use(middleware.Heartbeat("/health"))
@@ -31,8 +34,8 @@ func New(s Signer) http.Handler {
 	router.Use(middleware.Logger)
 	router.Use(middleware.Recoverer)
 
-	router.Get("/.well-known/jwks.json", handleJWKS(s))
-	router.Post("/jwt/sign", handleSign(s))
+	router.Get("/.well-known/jwks.json", jwks.Handler(s.KeySet()))
+	router.Post("/jwt/sign", sign.Handler(s))
 
 	return router
 }

@@ -1,4 +1,4 @@
-package httpapi
+package respond
 
 import (
 	"encoding/json/jsontext"
@@ -12,21 +12,23 @@ type errorResponse struct {
 	StatusCode int    `json:"statusCode"`
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
+// JSON writes v as a JSON response with status.
+func JSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.MarshalEncode(jsontext.NewEncoder(w), v) // headers already sent; nothing to recover
 }
 
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, &errorResponse{Error: msg, StatusCode: status})
+// Error writes a JSON error response with status and msg.
+func Error(w http.ResponseWriter, status int, msg string) {
+	JSON(w, status, &errorResponse{Error: msg, StatusCode: status})
 }
 
-// handleStatus always responds with status, e.g. 404 -> "not found".
-func handleStatus(status int) http.HandlerFunc {
+// Status returns a handler that always responds with status, e.g. 404 -> "not found".
+func Status(status int) http.HandlerFunc {
 	msg := strings.ToLower(http.StatusText(status))
 
 	return func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, status, msg)
+		Error(w, status, msg)
 	}
 }
