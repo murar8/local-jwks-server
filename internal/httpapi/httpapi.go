@@ -28,7 +28,6 @@ func New(s Signer) http.Handler {
 	router.NotFound(respond.Status(http.StatusNotFound))
 	router.MethodNotAllowed(respond.Status(http.StatusMethodNotAllowed))
 
-	router.Use(middleware.RequestSize(maxBodySize))
 	router.Use(middleware.Heartbeat("/health"))
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Logger)
@@ -37,5 +36,7 @@ func New(s Signer) http.Handler {
 	router.Get("/.well-known/jwks.json", jwks.Handler(s.KeySet()))
 	router.Post("/jwt/sign", sign.Handler(s))
 
-	return router
+	// Wraps the router so the limit sees the server's own ResponseWriter, not the logger's wrapper,
+	// and can close the connection when hit.
+	return http.MaxBytesHandler(router, maxBodySize)
 }

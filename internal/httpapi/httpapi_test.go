@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,6 +33,22 @@ func serve(s httpapi.Signer, req *http.Request) *httptest.ResponseRecorder {
 	httpapi.New(s).ServeHTTP(w, req)
 
 	return w
+}
+
+// postSign posts a JSON body of size bytes to the sign endpoint of a real server, which unlike a recorder can be
+// told to close the connection.
+func postSign(t *testing.T, size int) *http.Response {
+	t.Helper()
+
+	srv := httptest.NewServer(httpapi.New(fakeSigner{}))
+	t.Cleanup(srv.Close)
+
+	body := strings.NewReader("{}" + strings.Repeat(" ", size-2))
+	res, err := srv.Client().Post(srv.URL+"/jwt/sign", "application/json", body)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = res.Body.Close() })
+
+	return res
 }
 
 func TestNew(t *testing.T) {
@@ -98,6 +115,24 @@ func TestNew(t *testing.T) {
 			assert.JSONEq(t, tt.wantBody, w.Body.String())
 		})
 	}
+
+	t.Run("accepts a payload of exactly 1 MiB", func(t *testing.T) {
+		t.Parallel()
+
+		assert.Equal(t, http.StatusOK, postSign(t, 1<<20).StatusCode)
+	})
+
+	t.Run("returns content too large status and closes the connection over 1 MiB", func(t *testing.T) {
+		t.Parallel()
+
+		res := postSign(t, 1<<20+1)
+		body, err := io.ReadAll(res.Body)
+		require.NoError(t, err)
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, res.StatusCode)
+		assert.JSONEq(t, `{"error": "http: request body too large", "statusCode": 413}`, string(body))
+		assert.True(t, res.Close, "expected Connection: close")
+	})
 
 	t.Run("recovers from panics", func(t *testing.T) {
 		t.Parallel()
