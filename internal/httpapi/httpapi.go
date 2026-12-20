@@ -34,7 +34,7 @@ func New(s Signer, logger middleware.LoggerInterface) http.Handler {
 	router.Use(middleware.Recoverer)
 
 	router.Get("/.well-known/jwks.json", jwks.Handler(s.KeySet()))
-	router.Post("/jwt/sign", sign.Handler(s))
+	router.Post("/jwt/sign", sign.Handler(s, logger))
 
 	// Wraps the router so the limit sees the server's own ResponseWriter, not the logger's wrapper,
 	// and can close the connection when hit.

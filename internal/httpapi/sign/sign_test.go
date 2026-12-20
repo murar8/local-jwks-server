@@ -1,13 +1,16 @@
 package sign_test
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,12 +33,17 @@ func (f *fakeSigner) Sign(t jwt.Token) ([]byte, error) {
 	return f.signed, f.err
 }
 
+// logRecorder collects log lines.
+type logRecorder struct{ strings.Builder }
+
+func (l *logRecorder) Print(v ...any) { fmt.Fprint(&l.Builder, v...) }
+
 func post(s sign.Signer, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
-	sign.Handler(s)(w, req)
+	sign.Handler(s, &logRecorder{})(w, req)
 
 	return w
 }
@@ -61,13 +69,21 @@ func TestHandler(t *testing.T) {
 		assert.Equal(t, "value", custom)
 	})
 
-	t.Run("returns internal server error status if signing fails", func(t *testing.T) {
+	t.Run("returns internal server error status and logs the cause if signing fails", func(t *testing.T) {
 		t.Parallel()
 
-		w := post(&fakeSigner{err: errSign}, "{}")
+		ctx := context.WithValue(t.Context(), middleware.RequestIDKey, "req-42")
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/", strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+
+		var logs logRecorder
+
+		w := httptest.NewRecorder()
+		sign.Handler(&fakeSigner{err: errSign}, &logs)(w, req)
 
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
 		assert.JSONEq(t, `{"error": "signing failed", "statusCode": 500}`, w.Body.String())
+		assert.Equal(t, "[req-42] failed to sign token: signing failed", logs.String())
 	})
 
 	for _, tt := range []struct {
