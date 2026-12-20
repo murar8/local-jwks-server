@@ -8,6 +8,7 @@ import (
 	"crypto/rsa"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 
@@ -20,6 +21,15 @@ import (
 
 	"github.com/murar8/local-jwks-server/internal/signer"
 )
+
+// unsupportedKey is a [crypto.Signer] that jwx cannot import.
+type unsupportedKey struct{}
+
+func (unsupportedKey) Public() crypto.PublicKey { return nil }
+
+func (unsupportedKey) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
 
 func newRSAKey(t *testing.T) *rsa.PrivateKey {
 	t.Helper()
@@ -71,16 +81,7 @@ func TestNew(t *testing.T) {
 	})
 }
 
-// unsupportedKey is a [crypto.Signer] that jwx cannot import.
-type unsupportedKey struct{}
-
-func (unsupportedKey) Public() crypto.PublicKey { return nil }
-
-func (unsupportedKey) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
-	return nil, errors.ErrUnsupported
-}
-
-func TestKeySet(t *testing.T) {
+func TestSigner_KeySet(t *testing.T) {
 	t.Parallel()
 
 	t.Run("returns a JWK key set", func(t *testing.T) {
@@ -105,6 +106,18 @@ func TestKeySet(t *testing.T) {
 		assert.False(t, private)
 	})
 
+	t.Run("sets use instead of key_ops when key_ops is not configured", func(t *testing.T) {
+		t.Parallel()
+
+		key, ok := newSigner(t, signer.Options{Alg: jwa.RS256()}).KeySet().Key(0)
+		require.True(t, ok)
+
+		assert.False(t, key.Has(jwk.KeyOpsKey))
+
+		use, _ := key.KeyUsage()
+		assert.Equal(t, "sig", use)
+	})
+
 	t.Run("sets key_ops instead of use when key_ops is configured", func(t *testing.T) {
 		t.Parallel()
 
@@ -117,70 +130,19 @@ func TestKeySet(t *testing.T) {
 		ops, _ := key.KeyOps()
 		assert.Equal(t, opts.KeyOps, ops)
 	})
-
-	t.Run("sets use instead of key_ops when key_ops is not configured", func(t *testing.T) {
-		t.Parallel()
-
-		key, ok := newSigner(t, signer.Options{Alg: jwa.RS256()}).KeySet().Key(0)
-		require.True(t, ok)
-
-		assert.False(t, key.Has(jwk.KeyOpsKey))
-
-		use, _ := key.KeyUsage()
-		assert.Equal(t, "sig", use)
-	})
 }
 
-func TestSign(t *testing.T) {
+func TestSigner_Sign(t *testing.T) {
 	t.Parallel()
 
-	t.Run("signs tokens verifiable with the published key set", func(t *testing.T) {
+	t.Run("fails when the algorithm does not match the key", func(t *testing.T) {
 		t.Parallel()
 
-		rsaKey := newRSAKey(t)
-		p256 := newECDSAKey(t, elliptic.P256())
-		p384 := newECDSAKey(t, elliptic.P384())
-		p521 := newECDSAKey(t, elliptic.P521())
+		s, err := signer.New(newECDSAKey(t, elliptic.P256()), signer.Options{Alg: jwa.RS256()})
+		require.NoError(t, err)
 
-		// Key types and curves per RFC 7518 §3.1.
-		for _, tt := range []struct {
-			alg jwa.SignatureAlgorithm
-			key crypto.Signer
-		}{
-			{jwa.RS256(), rsaKey}, {jwa.RS384(), rsaKey}, {jwa.RS512(), rsaKey},
-			{jwa.PS256(), rsaKey}, {jwa.PS384(), rsaKey}, {jwa.PS512(), rsaKey},
-			{jwa.ES256(), p256}, {jwa.ES384(), p384}, {jwa.ES512(), p521},
-		} {
-			t.Run(tt.alg.String(), func(t *testing.T) {
-				t.Parallel()
-
-				s, err := signer.New(tt.key, signer.Options{Alg: tt.alg})
-				require.NoError(t, err)
-
-				payload, err := jwt.NewBuilder().Subject("john-doe").Claim("name", "John Doe").Build()
-				require.NoError(t, err)
-
-				token, err := s.Sign(payload)
-				require.NoError(t, err)
-
-				// Round-trip through JSON, as a client fetching the JWKS would.
-				published, err := json.Marshal(s.KeySet())
-				require.NoError(t, err)
-				set, err := jwk.Parse(published)
-				require.NoError(t, err)
-
-				// WithKeySet requires the token "kid" to match a published key.
-				decoded, err := jwt.Parse(token, jwt.WithKeySet(set))
-				require.NoError(t, err)
-
-				sub, _ := decoded.Subject()
-				assert.Equal(t, "john-doe", sub)
-
-				name, err := jwt.Get[string](decoded, "name")
-				require.NoError(t, err)
-				assert.Equal(t, "John Doe", name)
-			})
-		}
+		_, err = s.Sign(jwt.New())
+		require.ErrorContains(t, err, "failed to sign token")
 	})
 
 	t.Run("flattens audience when enabled", func(t *testing.T) {
@@ -201,13 +163,48 @@ func TestSign(t *testing.T) {
 		assert.Equal(t, "single-audience", claims["aud"])
 	})
 
-	t.Run("fails when the algorithm does not match the key", func(t *testing.T) {
-		t.Parallel()
+	rsaKey := newRSAKey(t)
+	p256 := newECDSAKey(t, elliptic.P256())
+	p384 := newECDSAKey(t, elliptic.P384())
+	p521 := newECDSAKey(t, elliptic.P521())
 
-		s, err := signer.New(newECDSAKey(t, elliptic.P256()), signer.Options{Alg: jwa.RS256()})
-		require.NoError(t, err)
+	// Key types and curves per RFC 7518 §3.1.
+	for _, tt := range []struct {
+		alg jwa.SignatureAlgorithm
+		key crypto.Signer
+	}{
+		{jwa.RS256(), rsaKey}, {jwa.RS384(), rsaKey}, {jwa.RS512(), rsaKey},
+		{jwa.PS256(), rsaKey}, {jwa.PS384(), rsaKey}, {jwa.PS512(), rsaKey},
+		{jwa.ES256(), p256}, {jwa.ES384(), p384}, {jwa.ES512(), p521},
+	} {
+		t.Run(fmt.Sprintf("signs %s tokens verifiable with the published key set", tt.alg), func(t *testing.T) {
+			t.Parallel()
 
-		_, err = s.Sign(jwt.New())
-		require.ErrorContains(t, err, "failed to sign token")
-	})
+			s, err := signer.New(tt.key, signer.Options{Alg: tt.alg})
+			require.NoError(t, err)
+
+			payload, err := jwt.NewBuilder().Subject("john-doe").Claim("name", "John Doe").Build()
+			require.NoError(t, err)
+
+			token, err := s.Sign(payload)
+			require.NoError(t, err)
+
+			// Round-trip through JSON, as a client fetching the JWKS would.
+			published, err := json.Marshal(s.KeySet())
+			require.NoError(t, err)
+			set, err := jwk.Parse(published)
+			require.NoError(t, err)
+
+			// WithKeySet requires the token "kid" to match a published key.
+			decoded, err := jwt.Parse(token, jwt.WithKeySet(set))
+			require.NoError(t, err)
+
+			sub, _ := decoded.Subject()
+			assert.Equal(t, "john-doe", sub)
+
+			name, err := jwt.Get[string](decoded, "name")
+			require.NoError(t, err)
+			assert.Equal(t, "John Doe", name)
+		})
+	}
 }

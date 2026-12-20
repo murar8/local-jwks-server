@@ -94,7 +94,7 @@ func TestNew(t *testing.T) {
 	})
 }
 
-func TestServerHostPort(t *testing.T) {
+func TestServer_HostPort(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
