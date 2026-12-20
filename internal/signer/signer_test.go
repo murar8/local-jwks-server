@@ -118,18 +118,20 @@ func TestSigner_KeySet(t *testing.T) {
 		assert.Equal(t, "sig", use)
 	})
 
-	t.Run("sets key_ops instead of use when key_ops is configured", func(t *testing.T) {
-		t.Parallel()
+	for _, keyOps := range []jwk.KeyOperationList{{"verify"}, {"sign", "verify"}} {
+		t.Run(fmt.Sprintf("sets key_ops instead of use when key_ops is %v", keyOps), func(t *testing.T) {
+			t.Parallel()
 
-		opts := signer.Options{Alg: jwa.RS256(), KeyOps: jwk.KeyOperationList{"sign", "verify"}}
-		key, ok := newSigner(t, opts).KeySet().Key(0)
-		require.True(t, ok)
+			opts := signer.Options{Alg: jwa.RS256(), KeyOps: keyOps}
+			key, ok := newSigner(t, opts).KeySet().Key(0)
+			require.True(t, ok)
 
-		assert.False(t, key.Has(jwk.KeyUsageKey))
+			assert.False(t, key.Has(jwk.KeyUsageKey))
 
-		ops, _ := key.KeyOps()
-		assert.Equal(t, opts.KeyOps, ops)
-	})
+			ops, _ := key.KeyOps()
+			assert.Equal(t, opts.KeyOps, ops)
+		})
+	}
 }
 
 func TestSigner_Sign(t *testing.T) {
