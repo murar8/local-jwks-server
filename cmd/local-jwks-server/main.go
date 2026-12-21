@@ -50,7 +50,7 @@ func loadPrivateKey(cfg *config.JWK) (crypto.Signer, error) {
 }
 
 func run(ctx context.Context) error {
-	cfg, err := config.New()
+	cfg, err := config.New(os.Environ())
 	if err != nil {
 		return fmt.Errorf("failed to initialize config: %w", err)
 	}

@@ -66,8 +66,9 @@ func parseKeyOperationList(v string) (any, error) {
 	return ops, nil
 }
 
-func New() (*Config, error) {
+func New(environ []string) (*Config, error) {
 	cfg, err := env.ParseAsWithOptions[Config](env.Options{
+		Environment: env.ToMap(environ),
 		FuncMap: map[reflect.Type]env.ParserFunc{
 			reflect.TypeFor[jwa.SignatureAlgorithm](): parseSignatureAlgorithm,
 			reflect.TypeFor[jwk.KeyOperationList]():   parseKeyOperationList,

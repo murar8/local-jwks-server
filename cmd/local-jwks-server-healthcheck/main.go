@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/murar8/local-jwks-server/internal/config"
@@ -20,7 +21,7 @@ const timeout = 5 * time.Second
 var errUnexpectedStatus = errors.New("unexpected status")
 
 func run(ctx context.Context) error {
-	cfg, err := config.New()
+	cfg, err := config.New(os.Environ())
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
 	}

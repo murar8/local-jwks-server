@@ -13,10 +13,13 @@ import (
 	"github.com/murar8/local-jwks-server/internal/config"
 )
 
-//nolint:paralleltest // Test is not parallelizable due to the use of environment variables.
 func TestNew(t *testing.T) {
+	t.Parallel()
+
 	t.Run("creates a new config using default values", func(t *testing.T) {
-		cfg, err := config.New()
+		t.Parallel()
+
+		cfg, err := config.New(nil)
 		require.NoError(t, err)
 		assert.Equal(t, net.IPv4(0, 0, 0, 0), cfg.Server.Addr)
 		assert.Equal(t, uint16(8080), cfg.Server.Port)
@@ -30,17 +33,19 @@ func TestNew(t *testing.T) {
 	})
 
 	t.Run("creates a new config using environment variables", func(t *testing.T) {
-		t.Setenv("SERVER_ADDR", "127.0.0.1")
-		t.Setenv("SERVER_PORT", "3547")
-		t.Setenv("JWK_RSA_KEY_SIZE", "4096")
-		t.Setenv("JWK_ALG", "RS512")
-		t.Setenv("JWK_KEY_FILE", "/tmp/jwks-private-key")
-		t.Setenv("JWK_KEY_OPS", "sign,verify")
-		t.Setenv("SERVER_HTTP_REQ_TIMEOUT", "60s")
-		t.Setenv("SERVER_SHUTDOWN_TIMEOUT", "90s")
-		t.Setenv("JWK_FLATTEN_AUDIENCE", "true")
+		t.Parallel()
 
-		cfg, err := config.New()
+		cfg, err := config.New([]string{
+			"SERVER_ADDR=127.0.0.1",
+			"SERVER_PORT=3547",
+			"JWK_RSA_KEY_SIZE=4096",
+			"JWK_ALG=RS512",
+			"JWK_KEY_FILE=/tmp/jwks-private-key",
+			"JWK_KEY_OPS=sign,verify",
+			"SERVER_HTTP_REQ_TIMEOUT=60s",
+			"SERVER_SHUTDOWN_TIMEOUT=90s",
+			"JWK_FLATTEN_AUDIENCE=true",
+		})
 		require.NoError(t, err)
 		assert.Equal(t, net.IPv4(127, 0, 0, 1), cfg.Server.Addr)
 		assert.Equal(t, uint16(3547), cfg.Server.Port)
@@ -54,41 +59,41 @@ func TestNew(t *testing.T) {
 	})
 
 	t.Run("returns an error if environment variables are invalid", func(t *testing.T) {
-		t.Setenv("SERVER_PORT", "invalid")
+		t.Parallel()
 
-		cfg, err := config.New()
+		cfg, err := config.New([]string{"SERVER_PORT=invalid"})
 		assert.Nil(t, cfg)
 		assert.Error(t, err)
 	})
 
 	t.Run("returns an error if the port is out of range", func(t *testing.T) {
-		t.Setenv("SERVER_PORT", "70000")
+		t.Parallel()
 
-		cfg, err := config.New()
+		cfg, err := config.New([]string{"SERVER_PORT=70000"})
 		assert.Nil(t, cfg)
 		assert.ErrorContains(t, err, "out of range")
 	})
 
 	t.Run("trims whitespace around key operations", func(t *testing.T) {
-		t.Setenv("JWK_KEY_OPS", " sign , verify ")
+		t.Parallel()
 
-		cfg, err := config.New()
+		cfg, err := config.New([]string{"JWK_KEY_OPS= sign , verify "})
 		require.NoError(t, err)
 		assert.Equal(t, jwk.KeyOperationList{"sign", "verify"}, cfg.JWK.KeyOps)
 	})
 
 	t.Run("returns an error if a key operation is unknown", func(t *testing.T) {
-		t.Setenv("JWK_KEY_OPS", "sign,bogus")
+		t.Parallel()
 
-		cfg, err := config.New()
+		cfg, err := config.New([]string{"JWK_KEY_OPS=sign,bogus"})
 		assert.Nil(t, cfg)
 		assert.ErrorContains(t, err, "invalid keyoperation bogus")
 	})
 
 	t.Run("returns an error if the algorithm is unknown", func(t *testing.T) {
-		t.Setenv("JWK_ALG", "invalid")
+		t.Parallel()
 
-		cfg, err := config.New()
+		cfg, err := config.New([]string{"JWK_ALG=invalid"})
 		assert.Nil(t, cfg)
 		assert.ErrorContains(t, err, `unknown signature algorithm "invalid"`)
 	})
