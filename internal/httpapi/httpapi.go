@@ -18,8 +18,8 @@ type Signer interface {
 	Sign(t jwt.Token) ([]byte, error)
 }
 
-// New returns the HTTP handler serving the JWKS and signing endpoints backed by s.
-func New(s Signer) http.Handler {
+// New returns the HTTP handler serving the JWKS and signing endpoints backed by s, logging requests to logger.
+func New(s Signer, logger middleware.LoggerInterface) http.Handler {
 	router := chi.NewRouter()
 
 	router.NotFound(handleStatus(http.StatusNotFound))
@@ -27,7 +27,7 @@ func New(s Signer) http.Handler {
 
 	router.Use(middleware.Heartbeat("/health"))
 	router.Use(middleware.RequestID)
-	router.Use(middleware.Logger)
+	router.Use(middleware.RequestLogger(&middleware.DefaultLogFormatter{Logger: logger}))
 	router.Use(middleware.Recoverer)
 
 	router.Get("/.well-known/jwks.json", handleJWKS(s))

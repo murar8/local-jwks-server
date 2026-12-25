@@ -5,8 +5,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/murar8/local-jwks-server/internal/httpapi"
 )
@@ -23,7 +25,7 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 
 		w := httptest.NewRecorder()
-		httpapi.New(&fakeSigner{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+		httpapi.New(&fakeSigner{}, &fakeLogger{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
 
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Equal(t, ".", w.Body.String())
@@ -32,10 +34,23 @@ func TestNew(t *testing.T) {
 	t.Run("recovers from panics", func(t *testing.T) {
 		t.Parallel()
 
+		req := httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil)
 		w := httptest.NewRecorder()
-		httpapi.New(&panicSigner{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil))
+		httpapi.New(&panicSigner{}, &fakeLogger{}).ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
+	})
+
+	t.Run("logs requests with their ID", func(t *testing.T) {
+		t.Parallel()
+
+		logger := &fakeLogger{}
+		req := httptest.NewRequest(http.MethodGet, "/unknown", nil)
+		req.Header.Set(middleware.RequestIDHeader, "test-id")
+		httpapi.New(&fakeSigner{}, logger).ServeHTTP(httptest.NewRecorder(), req)
+
+		require.Len(t, logger.lines, 1)
+		assert.Contains(t, logger.lines[0], "test-id")
 	})
 
 	const methodNotAllowedBody = `{"error": "method not allowed", "statusCode": 405}`
@@ -71,7 +86,7 @@ func TestNew(t *testing.T) {
 			t.Parallel()
 
 			w := httptest.NewRecorder()
-			httpapi.New(&fakeSigner{}).ServeHTTP(w, httptest.NewRequest(tt.method, tt.path, nil))
+			httpapi.New(&fakeSigner{}, &fakeLogger{}).ServeHTTP(w, httptest.NewRequest(tt.method, tt.path, nil))
 
 			assert.Equal(t, tt.wantStatus, w.Code)
 			assert.Equal(t, "application/json", w.Header().Get("Content-Type"))

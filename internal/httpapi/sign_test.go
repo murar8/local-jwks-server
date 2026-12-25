@@ -28,7 +28,7 @@ func sign(t *testing.T, s httpapi.Signer, contentType, body string) *httptest.Re
 	req.Header.Set("Content-Type", contentType)
 
 	w := httptest.NewRecorder()
-	httpapi.New(s).ServeHTTP(w, req)
+	httpapi.New(s, &fakeLogger{}).ServeHTTP(w, req)
 
 	return w
 }
@@ -97,7 +97,7 @@ func TestSign(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 
 		w := httptest.NewRecorder()
-		httpapi.New(&fakeSigner{}).ServeHTTP(w, req)
+		httpapi.New(&fakeSigner{}, &fakeLogger{}).ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusBadRequest, w.Code)
 		assert.JSONEq(t, `{"error": "connection reset", "statusCode": 400}`, w.Body.String())

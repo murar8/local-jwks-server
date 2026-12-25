@@ -70,7 +70,7 @@ func run(ctx context.Context) error {
 	}
 
 	server := &http.Server{
-		Handler:      httpapi.New(s),
+		Handler:      httpapi.New(s, log.New(os.Stdout, "", log.LstdFlags)),
 		ReadTimeout:  cfg.Server.HTTPReqTimeout,
 		WriteTimeout: cfg.Server.HTTPReqTimeout,
 	}
