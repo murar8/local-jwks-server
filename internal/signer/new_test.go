@@ -44,4 +44,11 @@ func TestNew(t *testing.T) {
 		_, err := signer.New(unsupportedKey{}, signer.Options{Alg: jwa.RS256()})
 		require.ErrorContains(t, err, "failed to parse key")
 	})
+
+	t.Run("rejects a missing algorithm", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := signer.New(newRSAKey(t), signer.Options{})
+		require.ErrorContains(t, err, "failed to set key algorithm")
+	})
 }

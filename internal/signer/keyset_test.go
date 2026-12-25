@@ -39,7 +39,7 @@ func TestKeySet(t *testing.T) {
 	t.Run("sets key_ops instead of use when key_ops is configured", func(t *testing.T) {
 		t.Parallel()
 
-		opts := signer.Options{Alg: jwa.RS256(), KeyOps: jwk.KeyOperationList{"sign", "verify"}}
+		opts := signer.Options{Alg: jwa.RS256(), KeyOps: jwk.KeyOperationList{"verify"}}
 		key, ok := newSigner(t, opts).KeySet().Key(0)
 		require.True(t, ok)
 
