@@ -25,7 +25,6 @@ func New(s Signer) http.Handler {
 	router.NotFound(handleStatus(http.StatusNotFound))
 	router.MethodNotAllowed(handleStatus(http.StatusMethodNotAllowed))
 
-	router.Use(middleware.RequestSize(maxBodySize))
 	router.Use(middleware.Heartbeat("/health"))
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Logger)
@@ -34,5 +33,5 @@ func New(s Signer) http.Handler {
 	router.Get("/.well-known/jwks.json", handleJWKS(s))
 	router.Post("/jwt/sign", handleSign(s))
 
-	return router
+	return http.MaxBytesHandler(router, maxBodySize)
 }

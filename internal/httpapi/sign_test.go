@@ -52,6 +52,16 @@ func assertErrorBody(t *testing.T, w *httptest.ResponseRecorder, status int, msg
 func TestHandleSign(t *testing.T) {
 	t.Parallel()
 
+	const maxBodySize = 1 << 20
+
+	t.Run("accepts a payload of exactly the size limit", func(t *testing.T) {
+		t.Parallel()
+
+		w := sign(t, &fakeSigner{}, "application/json", "{}"+strings.Repeat(" ", maxBodySize-2))
+
+		assert.Equal(t, http.StatusOK, w.Code)
+	})
+
 	t.Run("signs the provided claims and returns the signed token", func(t *testing.T) {
 		t.Parallel()
 
@@ -133,8 +143,6 @@ func TestHandleSign(t *testing.T) {
 			assert.JSONEq(t, tt.wantBody, w.Body.String())
 		})
 	}
-
-	const maxBodySize = 1 << 20
 
 	for _, tt := range []struct {
 		name, body string
