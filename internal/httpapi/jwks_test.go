@@ -12,7 +12,7 @@ import (
 	"github.com/murar8/local-jwks-server/internal/httpapi"
 )
 
-func TestHandleJWKS(t *testing.T) {
+func TestJWKS(t *testing.T) {
 	t.Parallel()
 
 	key, err := jwk.Import[jwk.Key]([]byte("secret"))

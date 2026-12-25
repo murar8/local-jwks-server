@@ -49,7 +49,7 @@ func assertErrorBody(t *testing.T, w *httptest.ResponseRecorder, status int, msg
 	assert.Equal(t, map[string]any{"error": msg, "statusCode": float64(status)}, body)
 }
 
-func TestHandleSign(t *testing.T) {
+func TestSign(t *testing.T) {
 	t.Parallel()
 
 	const maxBodySize = 1 << 20
