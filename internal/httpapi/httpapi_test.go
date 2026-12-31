@@ -1,8 +1,10 @@
 package httpapi_test
 
 import (
-	"fmt"
+	"net/http"
+	"time"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/lestrrat-go/jwx/v4/jwt"
 )
@@ -15,19 +17,37 @@ type fakeSigner struct {
 	got    jwt.Token
 }
 
-func (f *fakeSigner) KeySet() jwk.Set {
-	return f.keySet
+func (s *fakeSigner) KeySet() jwk.Set {
+	return s.keySet
 }
 
-func (f *fakeSigner) Sign(t jwt.Token) ([]byte, error) {
-	f.got = t
+func (s *fakeSigner) Sign(t jwt.Token) ([]byte, error) {
+	s.got = t
 
-	return f.signed, f.err
+	return s.signed, s.err
 }
 
-// fakeLogger records the printed lines.
-type fakeLogger struct{ lines []string }
+// fakeLogEntry records the outcome of a request.
+type fakeLogEntry struct {
+	reqID  string
+	status int
+	panic  any
+}
 
-func (l *fakeLogger) Print(v ...any) {
-	l.lines = append(l.lines, fmt.Sprint(v...))
+func (e *fakeLogEntry) Write(status, _ int, _ http.Header, _ time.Duration, _ any) {
+	e.status = status
+}
+
+func (e *fakeLogEntry) Panic(v any, _ []byte) {
+	e.panic = v
+}
+
+// fakeLogFormatter records the entry created for each request.
+type fakeLogFormatter struct{ entries []*fakeLogEntry }
+
+func (f *fakeLogFormatter) NewLogEntry(r *http.Request) middleware.LogEntry {
+	e := &fakeLogEntry{reqID: middleware.GetReqID(r.Context())}
+	f.entries = append(f.entries, e)
+
+	return e
 }

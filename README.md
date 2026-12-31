@@ -99,6 +99,8 @@ All configuration is managed via environment variables:
 | SERVER_PORT             | Server listening port.                                   | 8080                           |
 | SERVER_HTTP_REQ_TIMEOUT | Server HTTP request timeout.                             | 5s                             |
 | SERVER_SHUTDOWN_TIMEOUT | Server graceful shutdown timeout.                        | 8s                             |
+| NO_COLOR                | Disable colored logs if set to any non-empty value.      | -                              |
+| TERM                    | Disable colored logs if set to `dumb`.                   | -                              |
 
 ## Contributing
 

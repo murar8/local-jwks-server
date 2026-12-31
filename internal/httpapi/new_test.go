@@ -25,7 +25,8 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 
 		w := httptest.NewRecorder()
-		httpapi.New(&fakeSigner{}, &fakeLogger{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+		req := httptest.NewRequest(http.MethodGet, "/health", nil)
+		httpapi.New(&fakeSigner{}, &fakeLogFormatter{}).ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Equal(t, ".", w.Body.String())
@@ -36,21 +37,26 @@ func TestNew(t *testing.T) {
 
 		req := httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil)
 		w := httptest.NewRecorder()
-		httpapi.New(&panicSigner{}, &fakeLogger{}).ServeHTTP(w, req)
+		formatter := &fakeLogFormatter{}
+		httpapi.New(&panicSigner{}, formatter).ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
+		require.Len(t, formatter.entries, 1)
+		assert.Equal(t, "boom", formatter.entries[0].panic)
+		assert.Equal(t, http.StatusInternalServerError, formatter.entries[0].status)
 	})
 
 	t.Run("logs requests with their ID", func(t *testing.T) {
 		t.Parallel()
 
-		logger := &fakeLogger{}
+		formatter := &fakeLogFormatter{}
 		req := httptest.NewRequest(http.MethodGet, "/unknown", nil)
 		req.Header.Set(middleware.RequestIDHeader, "test-id")
-		httpapi.New(&fakeSigner{}, logger).ServeHTTP(httptest.NewRecorder(), req)
+		httpapi.New(&fakeSigner{}, formatter).ServeHTTP(httptest.NewRecorder(), req)
 
-		require.Len(t, logger.lines, 1)
-		assert.Contains(t, logger.lines[0], "test-id")
+		require.Len(t, formatter.entries, 1)
+		assert.Equal(t, "test-id", formatter.entries[0].reqID)
+		assert.Equal(t, http.StatusNotFound, formatter.entries[0].status)
 	})
 
 	const methodNotAllowedBody = `{"error": "method not allowed", "statusCode": 405}`
@@ -86,7 +92,7 @@ func TestNew(t *testing.T) {
 			t.Parallel()
 
 			w := httptest.NewRecorder()
-			httpapi.New(&fakeSigner{}, &fakeLogger{}).ServeHTTP(w, httptest.NewRequest(tt.method, tt.path, nil))
+			httpapi.New(&fakeSigner{}, &fakeLogFormatter{}).ServeHTTP(w, httptest.NewRequest(tt.method, tt.path, nil))
 
 			assert.Equal(t, tt.wantStatus, w.Code)
 			assert.Equal(t, "application/json", w.Header().Get("Content-Type"))

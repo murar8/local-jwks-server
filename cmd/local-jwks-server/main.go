@@ -14,6 +14,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/go-chi/chi/v5/middleware"
+
 	"github.com/murar8/local-jwks-server/internal/config"
 	"github.com/murar8/local-jwks-server/internal/httpapi"
 	"github.com/murar8/local-jwks-server/internal/keys"
@@ -69,8 +71,12 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("failed to initialize signer: %w", err)
 	}
 
+	logFormatter := middleware.DefaultLogFormatter{
+		Logger:  log.New(os.Stdout, "", log.LstdFlags),
+		NoColor: cfg.Log.ColorDisabled(),
+	}
 	server := &http.Server{
-		Handler:      httpapi.New(s, log.New(os.Stdout, "", log.LstdFlags)),
+		Handler:      httpapi.New(s, &logFormatter),
 		ReadTimeout:  cfg.Server.HTTPReqTimeout,
 		WriteTimeout: cfg.Server.HTTPReqTimeout,
 	}

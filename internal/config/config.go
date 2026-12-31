@@ -37,9 +37,21 @@ func (s Server) HostPort() string {
 	return net.JoinHostPort(s.Addr.String(), strconv.Itoa(int(s.Port)))
 }
 
+// Log holds the request log settings, read from standard unprefixed variables.
+type Log struct {
+	NoColor string `env:"NO_COLOR"`
+	Term    string `env:"TERM"`
+}
+
+// ColorDisabled reports whether NO_COLOR is non-empty (even "0", see https://no-color.org) or TERM is "dumb".
+func (l Log) ColorDisabled() bool {
+	return l.NoColor != "" || l.Term == "dumb"
+}
+
 type Config struct {
 	Server Server `envPrefix:"SERVER_"`
 	JWK    JWK    `envPrefix:"JWK_"`
+	Log    Log
 }
 
 func parseSignatureAlgorithm(v string) (any, error) {

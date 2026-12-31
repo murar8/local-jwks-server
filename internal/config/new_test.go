@@ -30,6 +30,8 @@ func TestNew(t *testing.T) {
 		assert.Empty(t, cfg.JWK.KeyOps)
 		assert.Equal(t, 2048, cfg.JWK.RSAKeySize)
 		assert.False(t, cfg.JWK.FlattenAudience)
+		assert.Empty(t, cfg.Log.NoColor)
+		assert.Empty(t, cfg.Log.Term)
 	})
 
 	t.Run("creates a new config using environment variables", func(t *testing.T) {
@@ -45,6 +47,8 @@ func TestNew(t *testing.T) {
 			"SERVER_HTTP_REQ_TIMEOUT=60s",
 			"SERVER_SHUTDOWN_TIMEOUT=90s",
 			"JWK_FLATTEN_AUDIENCE=true",
+			"NO_COLOR=true",
+			"TERM=dumb",
 		})
 		require.NoError(t, err)
 		assert.Equal(t, net.IPv4(127, 0, 0, 1), cfg.Server.Addr)
@@ -56,6 +60,8 @@ func TestNew(t *testing.T) {
 		assert.Equal(t, 4096, cfg.JWK.RSAKeySize)
 		assert.Equal(t, jwk.KeyOperationList{"sign", "verify"}, cfg.JWK.KeyOps)
 		assert.True(t, cfg.JWK.FlattenAudience)
+		assert.Equal(t, "true", cfg.Log.NoColor)
+		assert.Equal(t, "dumb", cfg.Log.Term)
 	})
 
 	t.Run("returns an error if environment variables are invalid", func(t *testing.T) {
